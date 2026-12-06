@@ -1,4 +1,4 @@
-# alinasdrive
+# alina
 
 Alina Rashid's personal website. Bright, playful, a little toy on the first screen.
 

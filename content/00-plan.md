@@ -17,7 +17,7 @@ A mini game/toy on the first screen. (Which one? TBD)
 The toy ships AFTER v1 is live. It can't block launch.
 
 ## Hosting
-Free Vercel link for now (alinasdrive.vercel.app?). Custom domain later.
+Free Vercel link for now (alina.vercel.app (or whatever Vercel gives)). Custom domain later.
 
 ## Deadlines
 - v1 live: Sun Dec 13
