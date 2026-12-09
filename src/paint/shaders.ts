@@ -1,34 +1,26 @@
 // ─────────────────────────────────────────────────────────────
 // shaders.ts
 // A "shader" is a tiny program that runs on the graphics card.
+//   VERTEX shader:   places the corners of a shape on screen
+//   FRAGMENT shader: runs once for EVERY PIXEL and picks its color
 //
-//   VERTEX shader:   stretches one rectangle over the whole screen.
-//   FRAGMENT shader: runs once for EVERY PIXEL, every frame, and
-//                    decides that pixel's color. The magic lives here.
-//
-// The liquid is the same "field" as your old portfolio:
-// layered noise, bent twice (domain warping), then colored with
-// your palette (see palette.ts).
-// New here: your NAME is painted by the shader too, so when you
-// move the cursor it can melt into the liquid.
+// Two things get drawn, and they share ONE liquid (the "field"):
+//   1. The BACKGROUND: the oil slick + your name melting into it
+//   2. The HEAD: a 3D bust with no color of its own. It just BENDS
+//      the same liquid around its shape (like glass in water), so
+//      you only see it where it warps the swirls.
+// Because both read the exact same liquid, the head is invisible
+// until it bends something. That's why it looks made OF the oil.
 // ─────────────────────────────────────────────────────────────
 
-export const vertexShader = /* glsl */ `
-  attribute vec2 position;
-
-  void main() {
-    gl_Position = vec4(position, 0.0, 1.0);
-  }
-`
-
-export const fragmentShader = /* glsl */ `
-  precision highp float;
-
+// ═════════════════════════════════════════════════════════════
+// The shared liquid ("field"), pasted into every shader below.
+// ═════════════════════════════════════════════════════════════
+const fieldChunk = /* glsl */ `
   // ── Inputs from JavaScript ("uniforms") ────────────────────
   uniform vec2  uResolution;  // canvas size in pixels
   uniform float uTime;        // seconds x speed
   uniform vec2  uMouse;       // cursor, 0..1 (smoothed so it glides)
-  uniform float uMelt;        // 0 = name is crisp, 1 = fully melted
   uniform float uGrainSeed;   // changes every frame so the grain "fizzes"
   uniform float uGrain;
   uniform float uZoom;
@@ -36,16 +28,14 @@ export const fragmentShader = /* glsl */ `
   uniform float uIridescence; // 0 = palette colors, 1 = full oil-on-water rainbow
   uniform float uOilBands;    // how many rainbow rings
   uniform float uChalk;       // chalk dust on the dark water (0 = smooth black)
-  uniform sampler2D uName;    // a picture of your name (white on clear)
 
   uniform vec3 uBase;
   uniform vec3 uMain;
   uniform vec3 uSoft;
   uniform vec3 uPeak;
   uniform vec3 uAccent;
-  uniform vec3 uNameColor;
 
-  // ── 1. Noise: smooth randomness, like soft clouds ──────────
+  // ── Noise: smooth randomness, like soft clouds ─────────────
   float random(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
@@ -76,8 +66,7 @@ export const fragmentShader = /* glsl */ `
     return total;
   }
 
-  // ── 2. The palette: turns a number (0..1) into a color ─────
-  // Dark water at 0, the main color holds the middle, soft then peak at the top.
+  // ── The palette: turns a number (0..1) into a color ────────
   vec3 palette(float t) {
     t = clamp(t, 0.0, 1.0);
     vec3 color = mix(uBase, uMain, smoothstep(0.00, 0.34, t));
@@ -86,59 +75,113 @@ export const fragmentShader = /* glsl */ `
     return color;
   }
 
-  void main() {
-    // ── 3. Where is this pixel? ────────────────────────────────
-    // Centered on the screen and aspect-corrected so circles stay round.
-    vec2 pixel = gl_FragCoord.xy;
-    float shortSide = min(uResolution.x, uResolution.y);
-    vec2 point = (pixel - 0.5 * uResolution) / shortSide;
-    vec2 mouse = (uMouse * uResolution - 0.5 * uResolution) / shortSide;
+  // ── Where is a pixel / the mouse, in "liquid space"? ───────
+  // Centered on the screen and aspect-corrected so circles stay round.
+  float shortSide() { return min(uResolution.x, uResolution.y); }
+  vec2 pixelToPoint(vec2 pixel) { return (pixel - 0.5 * uResolution) / shortSide(); }
+  vec2 mousePoint() { return (uMouse * uResolution - 0.5 * uResolution) / shortSide(); }
 
-    // ── 4. The liquid: noise bent twice (domain warping) ───────
+  // Everything we learn about the liquid at one point.
+  struct Liquid {
+    vec3 color;      // the final liquid color here
+    vec2 firstBend;  // the swirl directions (handy for other effects)
+    vec2 secondBend;
+    float ink;       // raw swirl value
+    float shade;     // swirl value stretched to 0..1
+    vec3 rainbow;    // the oil sheen color here
+  };
+
+  Liquid makeLiquid(vec2 point, vec2 mouse) {
+    Liquid L;
+
+    // Domain warping = the liquid look: noise bent twice.
     // The cursor nudges the second bend, so the liquid leans toward you.
     vec2 p = point * uZoom;
     float t = uTime;
     vec2 lean = mouse * uCursorPull;
 
-    vec2 firstBend = vec2(
+    L.firstBend = vec2(
       layeredNoise(p + t),
       layeredNoise(p + vec2(5.2, 1.3) - t * 0.8)
     );
-    vec2 secondBend = vec2(
-      layeredNoise(p + 3.5 * firstBend + vec2(1.7, 9.2) + lean + t * 1.2),
-      layeredNoise(p + 3.5 * firstBend + vec2(8.3, 2.8) - lean - t * 0.9)
+    L.secondBend = vec2(
+      layeredNoise(p + 3.5 * L.firstBend + vec2(1.7, 9.2) + lean + t * 1.2),
+      layeredNoise(p + 3.5 * L.firstBend + vec2(8.3, 2.8) - lean - t * 0.9)
     );
-    float ink = layeredNoise(p + 3.2 * secondBend);
+    L.ink = layeredNoise(p + 3.2 * L.secondBend);
 
     // Noise likes to sit near 0.5, so stretch it out before coloring.
-    float shade = clamp((ink - 0.34) / 0.30, 0.0, 1.0);
-    vec3 liquid = palette(shade);
+    L.shade = clamp((L.ink - 0.34) / 0.30, 0.0, 1.0);
+    vec3 liquid = palette(L.shade);
 
     // The accent only on the strongest swirls, so it stays a rare pop.
-    float veins = clamp(length(firstBend) * 0.9 + length(secondBend) * 0.5 - 0.80, 0.0, 1.0);
+    float veins = clamp(length(L.firstBend) * 0.9 + length(L.secondBend) * 0.5 - 0.80, 0.0, 1.0);
     liquid = mix(liquid, uAccent, veins * 0.45);
 
-    // ── 4b. Oil on water (iridescence) ─────────────────────────
-    // Real oil shimmers because the film is thicker in some places and
-    // thinner in others, and each thickness reflects a different color.
-    // We fake the "thickness" with our swirls, then turn it into a
-    // rainbow with a cosine wave (one wave each for red, green, blue,
-    // shifted apart, so together they cycle through the spectrum).
-    float thickness = ink * uOilBands
-                    + length(secondBend) * 0.6
+    // Oil on water: the film is thicker in some places and thinner in
+    // others, and each thickness reflects a different color. We fake the
+    // thickness with the swirls and turn it into a rainbow (one cosine
+    // wave each for red, green, blue, shifted apart).
+    float thickness = L.ink * uOilBands
+                    + length(L.secondBend) * 0.6
                     + dot(point - mouse, vec2(0.12)) // tilting toward the cursor shifts the colors
                     + t * 0.5;
     vec3 rainbow = 0.5 + 0.5 * cos(6.28318 * (thickness + vec3(0.0, 0.33, 0.67)));
-    rainbow = mix(rainbow, vec3(dot(rainbow, vec3(0.333))), 0.15); // a touch less saturated, more pearly
+    L.rainbow = mix(rainbow, vec3(dot(rainbow, vec3(0.333))), 0.15); // a touch pearly
 
     // The sheen sits on the lighter parts; deep water stays dark.
-    float film = smoothstep(0.12, 0.85, shade);
-    vec3 oil = mix(uBase, rainbow * (0.30 + 0.70 * shade), film);
-    liquid = mix(liquid, oil, uIridescence);
+    float film = smoothstep(0.12, 0.85, L.shade);
+    vec3 oil = mix(uBase, L.rainbow * (0.30 + 0.70 * L.shade), film);
+    L.color = mix(liquid, oil, uIridescence);
+    return L;
+  }
 
-    // ── 5. Your name: chalk white → stirred into the liquid ────
+  // ── Finishing touches (same for everything drawn) ──────────
+  vec3 finish(vec3 color, vec2 point, vec2 pixel) {
+    // Chalk dust on the dark parts. It does NOT move: it's the "board".
+    float specks = random(floor(pixel / 1.5));
+    float smudges = layeredNoise(pixel * 0.006);
+    float darkness = 1.0 - smoothstep(0.05, 0.35, dot(color, vec3(0.333)));
+    color += (specks * 0.55 + smudges * 0.45 - 0.45) * uChalk * darkness;
+
+    // Soft vignette + film grain that fizzes every frame.
+    color *= clamp(1.0 - 0.30 * dot(point, point), 0.0, 1.0);
+    float grain = random(pixel + uGrainSeed * 311.7);
+    color += (grain - 0.5) * uGrain;
+    return color;
+  }
+`
+
+// ═════════════════════════════════════════════════════════════
+// 1. BACKGROUND: one rectangle covering the screen
+// ═════════════════════════════════════════════════════════════
+
+export const backgroundVertex = /* glsl */ `
+  void main() {
+    // "position" is a corner of the rectangle, already -1..1 = the whole screen.
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`
+
+export const backgroundFragment = /* glsl */ `
+  ${fieldChunk}
+
+  uniform float uMelt;        // 0 = name is crisp, 1 = fully dissolved
+  uniform sampler2D uName;    // a picture of your name (white on clear)
+  uniform vec3 uNameColor;
+
+  void main() {
+    vec2 pixel = gl_FragCoord.xy;
+    vec2 point = pixelToPoint(pixel);
+    vec2 mouse = mousePoint();
+    float t = uTime;
+
+    Liquid L = makeLiquid(point, mouse);
+    vec3 liquid = L.color;
+
+    // ── Your name: chalk white → stirred into the liquid ─────
     // melt: 0 = crisp chalk-white name, 1 = completely dissolved.
-    // Think of chalk dust dropped in water, then stirred:
+    // Like chalk dust dropped in water and stirred:
     //   first it SWIRLS and picks up the water's colors,
     //   then it breaks apart and becomes part of the solution.
     vec2 screenUV = pixel / uResolution;
@@ -146,67 +189,117 @@ export const fragmentShader = /* glsl */ `
     float nearCursor = exp(-dot(fromMouse, fromMouse) * 6.0);
     float melt = clamp(uMelt * (1.0 + 0.6 * nearCursor), 0.0, 1.0);
 
-    // Stirring: the letters get pulled around the cursor like a spoon
-    // in water, and drip along the liquid's swirls.
-    vec2 stir = vec2(-fromMouse.y, fromMouse.x) * nearCursor * melt * 0.3; // rotate around the cursor (gently)
-    vec2 drip = (secondBend - 0.5) * melt * 0.12;                          // follow the currents (gently)
-    vec2 offset = (stir + drip) * shortSide / uResolution;                 // convert to screen units
+    // Stirring: pulled around the cursor + drifting along the currents.
+    vec2 stir = vec2(-fromMouse.y, fromMouse.x) * nearCursor * melt * 0.3;
+    vec2 drip = (L.secondBend - 0.5) * melt * 0.12;
+    vec2 offset = (stir + drip) * shortSide() / uResolution; // to screen units
     float letters = texture2D(uName, screenUV + offset).a;
 
-    // Color: chalk white at rest. Like real dye in water, the color does NOT
-    // switch everywhere at once: it seeps in patch by patch (each spot has its
-    // own moment, from noise), slowly, and never fully hides the chalk.
-    vec3 sheen = mix(rainbow, liquid * 1.4 + 0.1, 1.0 - uIridescence); // oil colors (or palette if oil is off)
+    // Color: chalk white at rest. Like dye in water, color seeps in patch
+    // by patch (each spot has its own moment, from noise), slowly.
+    vec3 sheen = mix(L.rainbow, liquid * 1.4 + 0.1, 1.0 - uIridescence);
     float seepPoint = clamp((layeredNoise(point * 3.0 - t) - 0.25) / 0.5, 0.0, 1.0);
     float takesColor = smoothstep(seepPoint - 0.25, seepPoint + 0.25, melt * 1.3 - 0.15);
-    takesColor *= smoothstep(0.0, 0.08, melt); // at rest (melt = 0): pure chalk white, no oil colors at all
+    takesColor *= smoothstep(0.0, 0.08, melt); // at rest: pure chalk white
     vec3 letterColor = mix(uNameColor, sheen * 0.75 + 0.15, takesColor * 0.8);
 
-    // Breaking apart: only in the second half of the melt, the ink erodes
-    // in swirly patches until nothing is left.
+    // Breaking apart (second half of the melt): the ink erodes in soft
+    // swirly patches until nothing is left.
     float breakingPoint = clamp((layeredNoise(point * 6.0 + t * 2.0) - 0.25) / 0.5, 0.0, 1.0);
-    float meltLevel = smoothstep(0.45, 1.0, melt) * 1.4 - 0.2; // -0.2 = keep all, 1.2 = remove all
-    float keep = 1.0 - smoothstep(breakingPoint - 0.18, breakingPoint + 0.18, meltLevel); // soft edges, like diffusing ink
+    float meltLevel = smoothstep(0.45, 1.0, melt) * 1.4 - 0.2;
+    float keep = 1.0 - smoothstep(breakingPoint - 0.18, breakingPoint + 0.18, meltLevel);
 
     vec3 color = mix(liquid, letterColor, letters * keep);
 
-    // ── 5a. The chalk doesn't vanish, it joins the oil ─────────
-    // As the letters break apart, their white gets carried off by the
-    // currents and stays IN the liquid as milky, marbled streaks,
-    // like white paint stirred into an oil spill.
-    // We read your name again, but pulled much further along the swirls,
-    // and from 3 nearby spots, so the white smears into soft ribbons.
-    vec2 carry = (secondBend - 0.5) * 0.55 + (firstBend - 0.5) * 0.25;
-    vec2 carryUV = screenUV + carry * melt * shortSide / uResolution;
+    // ── The chalk joins the oil as milky, marbled streaks ────
+    vec2 carry = (L.secondBend - 0.5) * 0.55 + (L.firstBend - 0.5) * 0.25;
+    vec2 carryUV = screenUV + carry * melt * shortSide() / uResolution;
     float milk = (
       texture2D(uName, carryUV).a +
       texture2D(uName, carryUV + vec2(0.012, 0.004)).a +
       texture2D(uName, carryUV - vec2(0.010, 0.006)).a
     ) / 3.0;
-
-    // Marbling: thin light-and-dark bands that follow the liquid,
-    // so the white looks swirled in, not just blurred.
-    float marble = 0.5 + 0.5 * sin((ink + firstBend.x) * 28.0);
+    float marble = 0.5 + 0.5 * sin((L.ink + L.firstBend.x) * 28.0);
     milk *= mix(0.35, 1.0, marble);
-
-    // The white is mostly chalk, with a touch of the oil's sheen (mother-of-pearl).
     vec3 milkColor = mix(uNameColor, sheen, 0.25);
     float milkAmount = smoothstep(0.3, 0.9, melt) * (1.0 - letters * keep) * 0.55;
     color = mix(color, milkColor, milk * milkAmount);
 
-    // ── 5b. Chalk dust on the dark parts ───────────────────────
-    // Unlike the film grain below, this dust does NOT move: it's the
-    // "board" itself. Fine specks + soft smudges, only where it's dark.
-    float specks = random(floor(pixel / 1.5));
-    float smudges = layeredNoise(pixel * 0.006);
-    float darkness = 1.0 - smoothstep(0.05, 0.35, dot(color, vec3(0.333)));
-    color += (specks * 0.55 + smudges * 0.45 - 0.45) * uChalk * darkness;
+    gl_FragColor = vec4(finish(color, point, pixel), 1.0);
+  }
+`
 
-    // ── 6. Finishing: vignette + film grain ────────────────────
-    color *= clamp(1.0 - 0.30 * dot(point, point), 0.0, 1.0);
-    float grain = random(pixel + uGrainSeed * 311.7);
-    color += (grain - 0.5) * uGrain;
+// ═════════════════════════════════════════════════════════════
+// 2. THE HEAD: bends the liquid around its shape
+// (Same idea as your old portfolio's LiquidHead.)
+// ═════════════════════════════════════════════════════════════
 
-    gl_FragColor = vec4(color, 1.0);
+export const headVertex = /* glsl */ `
+  ${fieldChunk}
+
+  uniform float uHeadAppear; // 0 = not there, 1 = fully formed
+
+  varying vec3 vNormalView; // which way the surface faces (as the camera sees it)
+  varying vec3 vViewPos;    // where the surface is (as the camera sees it)
+
+  void main() {
+    // A gentle wobble so the surface moves like liquid.
+    float n = layeredNoise(position.xy * 3.0 + uTime);
+    vec3 wobbled = position + normal * (n - 0.5) * 0.024 * uHeadAppear;
+
+    vec4 viewPos = modelViewMatrix * vec4(wobbled, 1.0);
+    vViewPos = viewPos.xyz;
+    vNormalView = normalize(normalMatrix * normal);
+    gl_Position = projectionMatrix * viewPos;
+  }
+`
+
+export const headFragment = /* glsl */ `
+  ${fieldChunk}
+
+  uniform float uHeadAppear;
+
+  varying vec3 vNormalView;
+  varying vec3 vViewPos;
+
+  void main() {
+    // Exactly the same pixel → liquid math as the background,
+    // so with zero bending the head matches the background perfectly.
+    vec2 pixel = gl_FragCoord.xy;
+    vec2 point = pixelToPoint(pixel);
+    vec2 mouse = mousePoint();
+
+    vec3 N = normalize(vNormalView);
+    vec3 V = normalize(-vViewPos);
+    float facing = abs(dot(N, V));
+    float edge = pow(1.0 - facing, 2.4); // 1 at the silhouette, 0 facing us ("fresnel")
+
+    // How hard to bend the liquid here:
+    //   • a base amount
+    //   • more where the surface is closer to the camera (gives it volume)
+    //   • much more at the edges, so the outline bends sharply
+    //   • all of it scaled by how much the head has appeared
+    float closer = 0.02 * (5.0 + vViewPos.z);
+    float strength = (0.06 + closer) * (1.0 + edge * 2.2) * uHeadAppear;
+
+    // Read the liquid from a spot pushed along the surface direction.
+    vec2 bentPoint = point + N.xy * strength;
+    Liquid bent = makeLiquid(bentPoint, mouse);
+    Liquid straight = makeLiquid(point, mouse);
+
+    // Where the liquid moved the most, lift the brightness a little,
+    // so the face's contours catch the light.
+    vec3 color = bent.color * (1.0 + (bent.ink - straight.ink) * 0.35 * uHeadAppear);
+
+    // The oil is mostly black in the middle, and bending black is still
+    // black. So the head also catches an oily rainbow sheen where its
+    // surface turns away from us (edges, nose, cheekbones), like a soap
+    // bubble or an oil film on glass. That's what draws the face.
+    vec3 sheen = bent.rainbow * 0.85 + 0.1;
+    float rim = smoothstep(0.15, 0.9, edge);          // bright at the silhouette
+    float form = pow(1.0 - facing, 1.2) * 0.35;      // a soft hint across the face
+    color += sheen * (rim * 0.9 + form) * uHeadAppear;
+
+    gl_FragColor = vec4(finish(color, point, pixel), uHeadAppear);
   }
 `

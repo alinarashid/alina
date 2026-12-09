@@ -45,7 +45,10 @@ export const paintSettings = {
   // Chalk dust on the black (it doesn't move, it's the "board"). 0 = smooth black.
   chalk: chalkFromUrl !== null ? Number(chalkFromUrl) : 0.14,
 
-  speed: 0.06,        // how fast the liquid drifts (old site: 0.06)
+  speed: 0.12,        // how fast the liquid drifts all the time
+  // Entrance: when the curtain lifts, the oil swirls this many times faster,
+  // then settles back to normal over ~2 seconds. Makes the reveal feel alive.
+  entranceBoost: 4,
   zoom: 2.2,          // how big the swirls are. Bigger = smaller swirls
   cursorPull: 0.9,    // how much the liquid leans toward the cursor
   grain: 0.07,        // film grain. Propagande-style grit. 0 = clean
@@ -53,6 +56,9 @@ export const paintSettings = {
   meltSmoothness: 0.008, // how gently it fades (smaller = slower, softer fade)
   comesBack: false,   // false = once it's gone, it stays gone (until the page reloads)
   reformSpeed: 0.985, // only used if comesBack is true
+
+  // How fast the 3D head forms once your name is gone (smaller = slower entrance).
+  headAppearSpeed: 0.015,
 }
 
 // Your name: two looks to compare.

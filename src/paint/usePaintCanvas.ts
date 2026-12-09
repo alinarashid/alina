@@ -1,111 +1,160 @@
 // ─────────────────────────────────────────────────────────────
 // usePaintCanvas.ts
-// A React hook that turns a <canvas> into the living liquid.
+// A React hook that fills a container with the living liquid.
+// Uses three.js (a library that makes WebGL much easier).
+//
+// It makes its OWN <canvas> each time and removes it on cleanup.
+// Why: in dev mode React mounts components twice on purpose (StrictMode),
+// and two three.js renderers sharing one canvas fight over it and the
+// drawing silently freezes. A fresh canvas per mount avoids that.
 //
 // In order:
-//   1. Set up WebGL (the browser's graphics-card API)
-//   2. Compile our shaders into a "program"
-//   3. Draw one rectangle covering the canvas
+//   1. Make a three.js renderer, scene and camera
+//   2. Add the background: one rectangle running our liquid shader
+//   3. Add the head (it loads in the background and appears later)
 //   4. Draw your name into a texture the shader can read
-//   5. Every frame: send time, mouse and "melt" to the shader, draw
+//   5. Every frame: update time, mouse, melt and head, then draw
 //   6. Be polite: pause off-screen, respect reduced motion, clean up
 // ─────────────────────────────────────────────────────────────
 
 import { useEffect, useRef } from 'react'
-import { vertexShader, fragmentShader } from './shaders'
+import * as THREE from 'three'
+import { backgroundVertex, backgroundFragment } from './shaders'
 import { paintColors, paintSettings, hexToRgb } from './palette'
 import { drawNameCanvas } from './nameTexture'
+import { createHead } from './head'
+import { markReady, heroReady } from './ready'
+
+const color = (hex: string) => new THREE.Vector3(...hexToRgb(hex))
 
 export function usePaintCanvas() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
+    const container = containerRef.current
+    if (!container) return
+    const canvas = document.createElement('canvas')
+    canvas.className = 'hero__paint'
+    canvas.setAttribute('aria-hidden', 'true')
+    container.appendChild(canvas)
 
-    // ── 1. Get WebGL ───────────────────────────────────────
-    const gl = canvas.getContext('webgl')
-    if (!gl) return // very old browser: the CSS background shows instead
+    // ── 1. Renderer, scene, camera ─────────────────────────
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false })
+    } catch {
+      canvas.remove()
+      return // no WebGL: the CSS background shows instead
+    }
+    // Our shaders pick exact colors themselves, so tell three.js not to adjust them.
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace
 
-    // ── 2. Build the shader program ────────────────────────
-    const program = createProgram(gl, vertexShader, fragmentShader)
-    if (!program) return
-    gl.useProgram(program)
+    const scene = new THREE.Scene()
+    // Same camera as the old portfolio, so the head is the same size.
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
+    camera.position.z = 5
 
-    // ── 3. One rectangle (two triangles) covering the screen ─
-    const corners = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1])
-    const buffer = gl.createBuffer()
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW)
-    const positionLocation = gl.getAttribLocation(program, 'position')
-    gl.enableVertexAttribArray(positionLocation)
-    gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0)
-
-    // ── Shader inputs ("uniforms") ─────────────────────────
-    const uniform = (name: string) => gl.getUniformLocation(program, name)
-    const u = {
-      resolution: uniform('uResolution'),
-      time: uniform('uTime'),
-      mouse: uniform('uMouse'),
-      melt: uniform('uMelt'),
-      grainSeed: uniform('uGrainSeed'),
+    // ── Shader inputs ("uniforms"), shared by background AND head ──
+    // Both materials hold these exact objects, so they always agree.
+    const uniforms: Record<string, THREE.IUniform> = {
+      uResolution: { value: new THREE.Vector2(1, 1) },
+      uTime: { value: 0 },
+      uMouse: { value: new THREE.Vector2(0.5, 0.55) },
+      uGrainSeed: { value: 0.5 },
+      uGrain: { value: paintSettings.grain },
+      uZoom: { value: paintSettings.zoom },
+      uCursorPull: { value: paintSettings.cursorPull },
+      uIridescence: { value: paintSettings.iridescence },
+      uOilBands: { value: paintSettings.oilBands },
+      uChalk: { value: paintSettings.chalk },
+      uBase: { value: color(paintColors.base) },
+      uMain: { value: color(paintColors.main) },
+      uSoft: { value: color(paintColors.soft) },
+      uPeak: { value: color(paintColors.peak) },
+      uAccent: { value: color(paintColors.accent) },
+      // background only:
+      uMelt: { value: 0 },
+      uName: { value: null },
+      uNameColor: { value: color(paintColors.name) },
+      // head only:
+      uHeadAppear: { value: 0 },
     }
 
-    // These never change, so we send them once.
-    gl.uniform3fv(uniform('uBase'), hexToRgb(paintColors.base))
-    gl.uniform3fv(uniform('uMain'), hexToRgb(paintColors.main))
-    gl.uniform3fv(uniform('uSoft'), hexToRgb(paintColors.soft))
-    gl.uniform3fv(uniform('uPeak'), hexToRgb(paintColors.peak))
-    gl.uniform3fv(uniform('uAccent'), hexToRgb(paintColors.accent))
-    gl.uniform3fv(uniform('uNameColor'), hexToRgb(paintColors.name))
-    gl.uniform1f(uniform('uGrain'), paintSettings.grain)
-    gl.uniform1f(uniform('uZoom'), paintSettings.zoom)
-    gl.uniform1f(uniform('uCursorPull'), paintSettings.cursorPull)
-    gl.uniform1f(uniform('uIridescence'), paintSettings.iridescence)
-    gl.uniform1f(uniform('uOilBands'), paintSettings.oilBands)
-    gl.uniform1f(uniform('uChalk'), paintSettings.chalk)
+    // ── 2. The background rectangle ────────────────────────
+    const backgroundMaterial = new THREE.ShaderMaterial({
+      vertexShader: backgroundVertex,
+      fragmentShader: backgroundFragment,
+      uniforms,
+      depthTest: false,
+      depthWrite: false,
+    })
+    const background = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), backgroundMaterial)
+    background.frustumCulled = false
+    background.renderOrder = -1 // always drawn first, behind the head
+    scene.add(background)
+
+    // ── 3. The head ────────────────────────────────────────
+    // When the model arrives, "warm it up": make the graphics card prepare
+    // its shader now (while the loader is still up), so it never stutters
+    // later. Then tick it off the ready checklist.
+    let disposed = false // set on cleanup, so late callbacks don't touch a dead renderer
+    const head = createHead(scene, uniforms, (mesh) => {
+      if (disposed) return
+      if (mesh) {
+        mesh.visible = true
+        renderer.compile(scene, camera)
+        mesh.visible = false
+      }
+      afterFrames(2, () => markReady('head'))
+    })
+
+    // Runs something after N frames have actually been drawn.
+    function afterFrames(count: number, callback: () => void) {
+      if (count <= 0) return callback()
+      requestAnimationFrame(() => afterFrames(count - 1, callback))
+    }
 
     // ── 4. The name texture ────────────────────────────────
-    const nameTexture = gl.createTexture()
-    gl.bindTexture(gl.TEXTURE_2D, nameTexture)
-    // Screen-sized pictures aren't powers of two, so WebGL needs these settings.
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true) // canvas y goes down, WebGL y goes up
-    gl.uniform1i(uniform('uName'), 0)
-
+    let nameTexture: THREE.CanvasTexture | null = null
     async function updateNameTexture() {
-      if (!canvas || !gl) return
+      if (!canvas) return
       const picture = await drawNameCanvas(canvas.width, canvas.height)
-      gl.bindTexture(gl.TEXTURE_2D, nameTexture)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture)
+      if (disposed) return
+      nameTexture?.dispose()
+      nameTexture = new THREE.CanvasTexture(picture)
+      nameTexture.minFilter = THREE.LinearFilter // screen-sized, no mipmaps needed
+      uniforms.uName.value = nameTexture
       drawFrame() // show it right away, even when paused
+      markReady('name')
     }
 
     // ── Keep the canvas sharp at any size ──────────────────
-    // Pixel ratio capped at 1.5: sharp, without cooking the laptop.
     function resize() {
-      if (!canvas || !gl) return
-      const pixelRatio = Math.min(window.devicePixelRatio, 1.5)
-      canvas.width = Math.floor(canvas.clientWidth * pixelRatio)
-      canvas.height = Math.floor(canvas.clientHeight * pixelRatio)
-      gl.viewport(0, 0, canvas.width, canvas.height)
-      gl.uniform2f(u.resolution, canvas.width, canvas.height)
-      updateNameTexture() // redraw the name at the new size
+      if (!canvas) return
+      const pixelRatio = Math.min(window.devicePixelRatio, 1.5) // sharp, without cooking the laptop
+      renderer.setPixelRatio(pixelRatio)
+      renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
+      camera.aspect = canvas.clientWidth / canvas.clientHeight
+      camera.updateProjectionMatrix()
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2())
+      uniforms.uResolution.value.copy(size)
+      updateNameTexture()
     }
 
-    // ── The cursor and the melt ────────────────────────────
-    // target = where the mouse really is
-    // smooth = where the shader thinks it is (glides, like liquid)
+    // ── The cursor, the melt, and the head's entrance ──────
     // meltTarget = how much you've interacted (goes up as you move)
-    // melt       = what the shader shows; it glides toward meltTarget,
-    //              so even a quick flick fades the name SLOWLY
+    // melt       = what the shader shows; glides toward meltTarget, so it fades SLOWLY
+    // headAppear = 0 until the name is gone, then slowly rises to 1
     const mouse = { targetX: 0.5, targetY: 0.55, smoothX: 0.5, smoothY: 0.55 }
     let meltTarget = 0
     let melt = 0
-    let hasPointer = false // the first event only tells us WHERE the mouse is
+    let headAppear = 0
+    let hasPointer = false
+
+    // Preview shortcut: add ?head to the URL to skip straight to the head.
+    if (new URLSearchParams(window.location.search).has('head')) {
+      meltTarget = melt = 1
+    }
 
     function onPointerMove(event: PointerEvent) {
       if (!canvas) return
@@ -113,8 +162,7 @@ export function usePaintCanvas() {
       const x = (event.clientX - box.left) / box.width
       const y = 1 - (event.clientY - box.top) / box.height // flip: WebGL's y goes up
 
-      // The very first event is the mouse "arriving" on the page, not a stir,
-      // so it shouldn't start melting your name. Just remember the position.
+      // The first event is the mouse arriving on the page, not a stir.
       if (!hasPointer) {
         hasPointer = true
         mouse.targetX = mouse.smoothX = x
@@ -124,7 +172,6 @@ export function usePaintCanvas() {
 
       const distance = Math.hypot(x - mouse.targetX, y - mouse.targetY)
       meltTarget = Math.min(meltTarget + distance * paintSettings.meltSpeed, 1)
-
       mouse.targetX = x
       mouse.targetY = y
     }
@@ -132,25 +179,55 @@ export function usePaintCanvas() {
     // ── 5. The animation loop ──────────────────────────────
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const startTime = performance.now()
+
+    // The liquid's own clock. Instead of using real time directly, we add up
+    // small steps, so we can speed it up for the entrance and slow it back down
+    // smoothly (no jumps).
+    let liquidTime = 0
+    let lastFrameTime = performance.now()
+    let revealTime = Infinity // set once everything is ready (the curtain lifts then)
+    heroReady.then(() => (revealTime = performance.now()))
     let frameId = 0
     let isVisible = true
 
     function drawFrame() {
-      if (!gl) return
-      const seconds = (performance.now() - startTime) / 1000
+      if (disposed) return
+      const now = performance.now()
+      const seconds = (now - startTime) / 1000
+      const step = Math.min((now - lastFrameTime) / 1000, 0.1) // seconds since last frame (capped, so tab-switches don't jump)
+      lastFrameTime = now
+
+      // Entrance surge: right after the reveal the oil swirls faster,
+      // then eases back to normal (exponential settle, ~2 seconds).
+      const sinceReveal = Math.max(0, (now - revealTime) / 1000)
+      const surge = 1 + paintSettings.entranceBoost * Math.exp(-sinceReveal / 1.2)
+      liquidTime += step * paintSettings.speed * (now >= revealTime ? surge : 1)
 
       mouse.smoothX += (mouse.targetX - mouse.smoothX) * 0.045 // same glide as the old site
       mouse.smoothY += (mouse.targetY - mouse.smoothY) * 0.045
-      // Glide the visible melt toward the target: a slow, soft disappearance.
+
       melt += (meltTarget - melt) * paintSettings.meltSmoothness
-      // Only if comesBack is on does the name return when you stop.
       if (paintSettings.comesBack) meltTarget *= paintSettings.reformSpeed
 
-      gl.uniform1f(u.time, reducedMotion ? 0 : seconds * paintSettings.speed)
-      gl.uniform2f(u.mouse, mouse.smoothX, mouse.smoothY)
-      gl.uniform1f(u.melt, reducedMotion ? 0 : melt)
-      gl.uniform1f(u.grainSeed, reducedMotion ? 0.5 : (seconds % 1000) % 1)
-      gl.drawArrays(gl.TRIANGLES, 0, 6)
+      // Once the name is (almost) fully gone, the head slowly forms.
+      const headTarget = melt > 0.97 ? 1 : 0
+      headAppear += (headTarget - headAppear) * paintSettings.headAppearSpeed
+
+      uniforms.uTime.value = reducedMotion ? 0 : liquidTime
+      uniforms.uMouse.value.set(mouse.smoothX, mouse.smoothY)
+      uniforms.uMelt.value = reducedMotion ? 0 : melt
+      uniforms.uHeadAppear.value = headAppear
+      uniforms.uGrainSeed.value = reducedMotion ? 0.5 : seconds % 1
+
+      head.update({
+        mouseX: mouse.smoothX,
+        mouseY: mouse.smoothY,
+        seconds,
+        appear: headAppear,
+        reducedMotion,
+      })
+
+      renderer.render(scene, camera)
     }
 
     function loop() {
@@ -164,11 +241,15 @@ export function usePaintCanvas() {
       loop()
     }
 
+    // Prepare the background shader right away, draw a few real frames,
+    // and only then tell the loader the liquid is ready.
+    renderer.compile(scene, camera)
     resize()
     window.addEventListener('resize', resize)
     window.addEventListener('pointermove', onPointerMove)
     if (reducedMotion) drawFrame()
     else loop()
+    afterFrames(3, () => markReady('liquid'))
 
     // ── 6. Be polite ───────────────────────────────────────
     const observer = new IntersectionObserver(([entry]) => {
@@ -179,50 +260,21 @@ export function usePaintCanvas() {
     document.addEventListener('visibilitychange', restart)
 
     return () => {
+      disposed = true
       cancelAnimationFrame(frameId)
       observer.disconnect()
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onPointerMove)
       document.removeEventListener('visibilitychange', restart)
-      gl.deleteTexture(nameTexture)
-      gl.deleteProgram(program)
-      gl.deleteBuffer(buffer)
+      head.dispose()
+      nameTexture?.dispose()
+      backgroundMaterial.dispose()
+      background.geometry.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss() // fully release the graphics card for this canvas
+      canvas.remove()
     }
   }, [])
 
-  return canvasRef
-}
-
-// ─────────────────────────────────────────────────────────────
-// Helpers: turn shader text into a program the GPU can run.
-// Shader mistakes show up in the browser console with the line.
-// ─────────────────────────────────────────────────────────────
-
-function compileShader(gl: WebGLRenderingContext, type: number, source: string) {
-  const shader = gl.createShader(type)
-  if (!shader) return null
-  gl.shaderSource(shader, source)
-  gl.compileShader(shader)
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    console.error('Shader error:', gl.getShaderInfoLog(shader))
-    gl.deleteShader(shader)
-    return null
-  }
-  return shader
-}
-
-function createProgram(gl: WebGLRenderingContext, vertexSource: string, fragmentSource: string) {
-  const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource)
-  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource)
-  if (!vertex || !fragment) return null
-  const program = gl.createProgram()
-  if (!program) return null
-  gl.attachShader(program, vertex)
-  gl.attachShader(program, fragment)
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.error('Program error:', gl.getProgramInfoLog(program))
-    return null
-  }
-  return program
+  return containerRef
 }

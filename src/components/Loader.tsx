@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from 'react'
+import { heroReady, readyFraction } from '../paint/ready'
 
 const MIN_DURATION = 1200 // ms: quick, but long enough to see the count
 const HOLD_AT_100 = 250   // ms: a tiny pause at 100 before the reveal
@@ -33,15 +34,14 @@ function fontForPosition(position: number) {
   return position % 2 === 0 ? HANDWRITTEN : TERMINAL
 }
 
-// Everything the hero needs before it looks right.
+// Never wait longer than this, even if something is slow or broken.
+const MAX_WAIT = 20000 // ms
+
+// Everything the hero needs before it looks right: fonts, plus the hero's
+// own checklist (liquid drawing, name ready, head model loaded + warmed up).
 function loadAssets() {
-  const handwriting = new Promise<void>((resolve) => {
-    const image = new Image()
-    image.onload = () => resolve()
-    image.onerror = () => resolve() // never get stuck on a failed file
-    image.src = '/name.png'
-  })
-  return Promise.all([handwriting, document.fonts.ready])
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, MAX_WAIT))
+  return Promise.all([document.fonts.ready, Promise.race([heroReady, timeout])])
 }
 
 export function Loader({ onFinished }: { onFinished: () => void }) {
@@ -63,8 +63,11 @@ export function Loader({ onFinished }: { onFinished: () => void }) {
     function tick() {
       const timeProgress = Math.min((performance.now() - start) / MIN_DURATION, 1)
 
-      // Up to 90 by time alone, 100 only once assets are ready.
-      const ceiling = assetsReady ? 100 : 90
+      // How far the count may go:
+      //   • up to 60 by time alone
+      //   • up to 96 as the hero's parts get ready (liquid, name, head)
+      //   • 100 only when everything is truly ready
+      const ceiling = assetsReady ? 100 : 60 + Math.round(readyFraction() * 36)
       const target = Math.max(1, Math.min(ceiling, Math.round(timeProgress * 100)))
 
       // Step toward the target: never backwards, never wild jumps.

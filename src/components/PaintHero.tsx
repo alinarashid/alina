@@ -9,12 +9,13 @@
 import { usePaintCanvas } from '../paint/usePaintCanvas'
 
 export function PaintHero() {
-  const canvasRef = usePaintCanvas()
+  const paintRef = usePaintCanvas()
 
   return (
     <section className="hero">
-      {/* The liquid + your name. Decoration, so screen readers skip it... */}
-      <canvas ref={canvasRef} className="hero__paint" aria-hidden="true" />
+      {/* The liquid + your name + the head (the hook puts a <canvas> in here).
+          Decoration, so screen readers skip it... */}
+      <div ref={paintRef} className="hero__paint" aria-hidden="true" />
 
       {/* ...and get the real heading here instead (invisible on screen). */}
       <h1 className="visually-hidden">Alina Rashid</h1>
