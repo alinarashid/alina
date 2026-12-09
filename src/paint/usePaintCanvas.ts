@@ -20,7 +20,7 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { backgroundVertex, backgroundFragment } from './shaders'
-import { paintColors, paintSettings, hexToRgb } from './palette'
+import { paintColors, paintSettings, hexToRgb, isChalk, GALLERY_WHITE } from './palette'
 import { drawNameCanvas } from './nameTexture'
 import { createHead } from './head'
 import { markReady, heroReady, markHeadFormed } from './ready'
@@ -67,6 +67,8 @@ export function usePaintCanvas() {
       uIridescence: { value: paintSettings.iridescence },
       uOilBands: { value: paintSettings.oilBands },
       uChalk: { value: paintSettings.chalk },
+      uLight: { value: isChalk ? 1 : 0 },
+      uDiveColor: { value: color(GALLERY_WHITE) },
       uBase: { value: color(paintColors.base) },
       uMain: { value: color(paintColors.main) },
       uSoft: { value: color(paintColors.soft) },
@@ -78,6 +80,8 @@ export function usePaintCanvas() {
       uNameColor: { value: color(paintColors.name) },
       // head only:
       uHeadAppear: { value: 0 },
+      // the scroll dive (both):
+      uDive: { value: 0 },
     }
 
     // ── 2. The background rectangle ────────────────────────
@@ -150,6 +154,24 @@ export function usePaintCanvas() {
     let melt = 0
     let headAppear = 0
     let headProgress = 0 // 0..1 through the entrance, in real time
+
+    // ── The scroll dive ─────────────────────────────────────
+    // The hero lives inside a tall section (.hero-scroll). While you scroll
+    // through it, the hero stays pinned and `dive` goes 0 → 1.
+    // `dive` is smoothed, so mouse-wheel jumps don't make it jerk.
+    const scrollSection = container.closest('.hero-scroll') as HTMLElement | null
+    let dive = 0
+
+    function scrollProgress() {
+      if (!scrollSection) return 0
+      const box = scrollSection.getBoundingClientRect()
+      const scrollable = box.height - window.innerHeight
+      return scrollable > 0 ? Math.min(Math.max(-box.top / scrollable, 0), 1) : 0
+    }
+
+    // If you haven't moved the mouse for a while, the name dissolves by itself,
+    // so every visitor gets to see the head and the intro.
+    let idleTimer = window.setTimeout(() => (meltTarget = 1), paintSettings.autoDissolveAfter * 1000)
     let hasPointer = false
 
     // Preview shortcut: add ?head to the URL to skip the name and watch the
@@ -174,6 +196,10 @@ export function usePaintCanvas() {
 
       const distance = Math.hypot(x - mouse.targetX, y - mouse.targetY)
       meltTarget = Math.min(meltTarget + distance * paintSettings.meltSpeed, 1)
+
+      // They're interacting: restart the "idle" countdown.
+      clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(() => (meltTarget = 1), paintSettings.autoDissolveAfter * 1000)
       mouse.targetX = x
       mouse.targetY = y
     }
@@ -212,6 +238,20 @@ export function usePaintCanvas() {
       mouse.smoothX += (mouse.targetX - mouse.smoothX) * 0.045 // same glide as the old site
       mouse.smoothY += (mouse.targetY - mouse.smoothY) * 0.045
 
+      // Scroll progress → dive (smoothed). Scrolling also finishes the
+      // name + head right away, so nobody dives into an empty screen.
+      const targetDive = scrollProgress()
+      dive += (targetDive - dive) * (reducedMotion ? 1 : 0.12)
+      if (targetDive > 0.02) meltTarget = 1
+      document.documentElement.style.setProperty('--dive', dive.toFixed(3)) // lets CSS fade the text
+
+      // The camera flies toward the top of the head and into it.
+      // (Eased: slow start, fast finish, like falling in.) Reduced motion: no fly-through.
+      const fly = reducedMotion ? 0 : dive * dive * dive
+      camera.position.set(0, fly * 0.75, 5 - fly * 4.75)
+      camera.lookAt(0, fly * 0.6, 0)
+      uniforms.uDive.value = dive
+
       // The melt glides gently... but once you've stirred enough (target = 1),
       // the last bit finishes briskly instead of crawling for ~7 seconds.
       const meltGlide = meltTarget >= 1 ? 0.03 : paintSettings.meltSmoothness
@@ -245,6 +285,7 @@ export function usePaintCanvas() {
         mouseY: mouse.smoothY,
         seconds,
         appear: headAppear,
+        dive: reducedMotion ? 0 : dive,
         reducedMotion,
       })
 
@@ -268,6 +309,9 @@ export function usePaintCanvas() {
     resize()
     window.addEventListener('resize', resize)
     window.addEventListener('pointermove', onPointerMove)
+    // Reduced motion has no animation loop, so redraw on scroll instead.
+    const onScroll = () => reducedMotion && drawFrame()
+    window.addEventListener('scroll', onScroll, { passive: true })
     if (reducedMotion) drawFrame()
     else loop()
     afterFrames(3, () => markReady('liquid'))
@@ -286,6 +330,8 @@ export function usePaintCanvas() {
       observer.disconnect()
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('scroll', onScroll)
+      clearTimeout(idleTimer)
       document.removeEventListener('visibilitychange', restart)
       head.dispose()
       nameTexture?.dispose()

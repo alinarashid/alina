@@ -25,9 +25,12 @@ const fieldChunk = /* glsl */ `
   uniform float uGrain;
   uniform float uZoom;
   uniform float uCursorPull;
+  uniform float uLight;       // 0 = black background, 1 = chalk-white background
   uniform float uIridescence; // 0 = palette colors, 1 = full oil-on-water rainbow
   uniform float uOilBands;    // how many rainbow rings
   uniform float uChalk;       // chalk dust on the dark water (0 = smooth black)
+  uniform float uDive;        // 0..1: scrolling "into the head" (zoom in, then fade out)
+  uniform vec3 uDiveColor;    // what the dive fades into: the gallery's chalk white
 
   uniform vec3 uBase;
   uniform vec3 uMain;
@@ -78,8 +81,10 @@ const fieldChunk = /* glsl */ `
   // ── Where is a pixel / the mouse, in "liquid space"? ───────
   // Centered on the screen and aspect-corrected so circles stay round.
   float shortSide() { return min(uResolution.x, uResolution.y); }
-  vec2 pixelToPoint(vec2 pixel) { return (pixel - 0.5 * uResolution) / shortSide(); }
-  vec2 mousePoint() { return (uMouse * uResolution - 0.5 * uResolution) / shortSide(); }
+  // While diving, we zoom INTO the liquid (everything grows toward the center).
+  float diveZoom() { return 1.0 + uDive * uDive * 2.5; }
+  vec2 pixelToPoint(vec2 pixel) { return (pixel - 0.5 * uResolution) / shortSide() / diveZoom(); }
+  vec2 mousePoint() { return (uMouse * uResolution - 0.5 * uResolution) / shortSide() / diveZoom(); }
 
   // Everything we learn about the liquid at one point.
   struct Liquid {
@@ -132,6 +137,11 @@ const fieldChunk = /* glsl */ `
     // The sheen sits on the lighter parts; deep water stays dark.
     float film = smoothstep(0.12, 0.85, L.shade);
     vec3 oil = mix(uBase, L.rainbow * (0.30 + 0.70 * L.shade), film);
+    // On chalk white the film reads like a soap bubble on a white dish:
+    // soft pastel rainbows, the clean parts stay white.
+    vec3 pastel = mix(L.rainbow, vec3(1.0), 0.35) * (1.0 - 0.18 * L.shade);
+    vec3 oilOnWhite = mix(uBase, pastel, film * 0.85);
+    oil = mix(oil, oilOnWhite, uLight);
     L.color = mix(liquid, oil, uIridescence);
     return L;
   }
@@ -142,10 +152,16 @@ const fieldChunk = /* glsl */ `
     float specks = random(floor(pixel / 1.5));
     float smudges = layeredNoise(pixel * 0.006);
     float darkness = 1.0 - smoothstep(0.05, 0.35, dot(color, vec3(0.333)));
-    color += (specks * 0.55 + smudges * 0.45 - 0.45) * uChalk * darkness;
+    float dust = (specks * 0.55 + smudges * 0.45 - 0.45) * uChalk;
+    color += dust * darkness * (1.0 - uLight);   // black board: light chalk dust
+    color -= abs(dust) * 0.35 * uLight;          // white paper: faint grey grit
 
-    // Soft vignette + film grain that fizzes every frame.
-    color *= clamp(1.0 - 0.30 * dot(point, point), 0.0, 1.0);
+    // Soft vignette (gentler on white, so the edges don't look dirty).
+    color *= clamp(1.0 - mix(0.30, 0.10, uLight) * dot(point, point), 0.0, 1.0);
+
+    // The end of the dive: everything fades into the gallery's chalk white,
+    // so you come out of the head into a bright white room.
+    color = mix(color, uDiveColor, smoothstep(0.5, 0.88, uDive));
     float grain = random(pixel + uGrainSeed * 311.7);
     color += (grain - 0.5) * uGrain;
     return color;
@@ -209,7 +225,12 @@ export const backgroundFragment = /* glsl */ `
     float meltLevel = smoothstep(0.45, 1.0, melt) * 1.4 - 0.2;
     float keep = 1.0 - smoothstep(breakingPoint - 0.18, breakingPoint + 0.18, meltLevel);
 
-    vec3 color = mix(liquid, letterColor, letters * keep);
+    // On chalk white, the dry-ink letters are see-through in spots and the
+    // oil colors would show through them. So at rest, clean white paper
+    // sits right behind the name (it fades away as you stir).
+    float behindName = smoothstep(0.0, 0.2, letters) * (1.0 - smoothstep(0.0, 0.3, melt)) * uLight;
+    vec3 underName = mix(liquid, uBase, behindName);
+    vec3 color = mix(underName, letterColor, letters * keep);
 
     // ── The chalk joins the oil as milky, marbled streaks ────
     vec2 carry = (L.secondBend - 0.5) * 0.55 + (L.firstBend - 0.5) * 0.25;
@@ -310,7 +331,11 @@ export const headFragment = /* glsl */ `
     vec3 sheen = bent.rainbow * 0.85 + 0.1;
     float rim = smoothstep(0.15, 0.9, edge);          // bright at the silhouette
     float form = pow(1.0 - facing, 1.2) * 0.35;      // a soft hint across the face
-    color += sheen * (rim * 0.9 + form) * uHeadAppear;
+    // Black background: add the sheen like light. White: blend it in
+    // (adding light to white just blows out).
+    vec3 lit = color + sheen * (rim * 0.9 + form) * uHeadAppear;
+    vec3 blended = mix(color, sheen * 0.8, clamp((rim * 0.9 + form) * 0.7, 0.0, 1.0) * uHeadAppear);
+    color = mix(lit, blended, uLight);
 
     // The entrance, on screen: the head doesn't fade in evenly, it CONDENSES
     // out of the liquid in swirly patches (each spot has its own moment,

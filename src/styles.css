@@ -6,9 +6,34 @@
 :root {
   --ink: #070709;          /* deep black, same as the liquid's base */
   --paper: #f5efe6;        /* warm off-white text */
+  --ink-rgb: 7, 7, 9;      /* same colors as numbers, for see-through versions */
+  --paper-rgb: 245, 239, 230;
+  --frame: #121216;        /* gallery frame */
+  --frame-deep: #0e0e12;   /* the dark part of the placeholder art */
+  --frame-shadow: rgba(0, 0, 0, 0.9);
+  --term-user: #7ee2a8;
+  --term-path: #7aa7ff;
   --font-ui: 'Inter Tight', system-ui, sans-serif; /* small poster text */
   --font-terminal: 'VT323', ui-monospace, Menlo, monospace; /* Linux console */
   --edge: clamp(20px, 3vw, 40px);                  /* space from the screen edges */
+  --dive: 0;               /* 0..1, set by the paint code while you scroll into the head */
+}
+
+/* Chalk-white look: "ink" becomes the chalk-white background and "paper"
+   becomes the charcoal text, so everything inside flips by itself.
+   The gallery is always white (a white-cube gallery); the whole site
+   goes white too with ?bg=chalk. */
+.gallery,
+:root[data-theme='chalk'] {
+  --ink: #ece8e0;
+  --paper: #18181b;
+  --ink-rgb: 236, 232, 224;
+  --paper-rgb: 24, 24, 27;
+  --frame: #f7f5f0;
+  --frame-deep: #f7f5f0;
+  --frame-shadow: rgba(60, 50, 40, 0.25);
+  --term-user: #1f8a55;
+  --term-path: #2f5fcc;
 }
 
 * { box-sizing: border-box; }
@@ -63,8 +88,15 @@ html.lens-active * {
 
 /* ── Hero ─────────────────────────────────────────────────── */
 
+/* A tall wrapper: scrolling through it drives the dive into the head.
+   300vh = the hero screen + 2 screens' worth of scrolling. */
+.hero-scroll {
+  height: 300vh;
+}
+
 .hero {
-  position: relative;
+  position: sticky;        /* stays pinned while .hero-scroll scrolls past */
+  top: 0;
   height: 100vh;
   min-height: 560px;
   overflow: hidden;
@@ -169,7 +201,7 @@ html.lens-active * {
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums; /* every digit the same width */
   opacity: 0.9;
-  text-shadow: 0 0 1px rgba(245, 239, 230, 0.6); /* slightly soft, like chalk */
+  text-shadow: 0 0 1px rgba(var(--paper-rgb), 0.6); /* slightly soft, like chalk */
 }
 
 /* ── Loader look 1: LIGHT (contrast) ──
@@ -222,7 +254,7 @@ html.lens-active * {
   font-size: clamp(1rem, 1.35vw, 1.35rem);
   line-height: 1.35;
   color: var(--paper);
-  text-shadow: 0 0 8px rgba(245, 239, 230, 0.25); /* a faint CRT glow */
+  text-shadow: 0 0 8px rgba(var(--paper-rgb), 0.25); /* a faint CRT glow */
   pointer-events: none;           /* the cursor can still stir the liquid behind */
 }
 
@@ -230,8 +262,8 @@ html.lens-active * {
 .terminal__output { opacity: 0.82; margin-bottom: 0.1em; }
 .terminal__line + .terminal__line:not(.terminal__output) { margin-top: 0.7em; } /* space before each new command */
 
-.terminal__user { color: #7ee2a8; }  /* classic green user@host */
-.terminal__path { color: #7aa7ff; }  /* blue path */
+.terminal__user { color: var(--term-user); }  /* classic green user@host */
+.terminal__path { color: var(--term-path); }  /* blue path */
 
 /* The blinking block cursor. */
 .terminal__cursor {
@@ -254,4 +286,189 @@ html.lens-active * {
     right: var(--edge);
     font-size: 1rem;
   }
+}
+
+/* While diving, the words fade out quickly (gone by 1/6 of the way in). */
+.hero__intro,
+.hero__mark,
+.hero__scroll,
+.hero__cta,
+.terminal {
+  opacity: calc(1 - var(--dive) * 6);
+}
+
+/* ── Gallery: the walk-through inside the brain ───────────── */
+
+.gallery {
+  position: relative;
+  z-index: 1;
+  background: var(--ink);
+  /* height is set by Gallery.tsx so scroll-down = walk-right */
+  /* Tuck the gallery up under the last screen of the dive, so it's already
+     there the moment everything turns white. It fades in with --arrive. */
+  margin-top: -100vh;
+  opacity: var(--arrive, 0);
+}
+.gallery--away { pointer-events: none; } /* invisible: let the cursor reach the head */
+
+/* The room stays pinned while you scroll; the track slides inside it. */
+.gallery__room {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--ink);
+}
+
+/* Category bar along the top: flat, square, no glow. */
+.gallery__nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 28px);
+  padding: 14px var(--edge);
+  background: var(--ink);
+}
+
+.gallery__tab {
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 2px solid transparent; /* becomes the underline when active */
+  border-radius: 0;
+  background: transparent;
+  color: rgba(var(--paper-rgb), 0.5);
+  font: 700 0.8rem var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.25s, border-color 0.25s;
+}
+.gallery__tab:hover { color: var(--paper); }
+.gallery__tab--active { color: var(--paper); border-bottom-color: var(--paper); }
+
+/* "ALINA" bottom-left: back home */
+.gallery__home {
+  position: absolute;
+  bottom: var(--edge);
+  left: var(--edge);
+  z-index: 2;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: 900 clamp(1.4rem, 2vw, 1.9rem) var(--font-ui);
+  letter-spacing: -0.04em;
+  cursor: pointer;
+}
+.gallery__home:hover { opacity: 0.7; }
+
+/* The hall: one long row of pieces */
+.gallery__track {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: clamp(80px, 9vw, 160px);
+  padding: 0 clamp(80px, 12vw, 220px);
+  width: max-content;
+  will-change: transform;
+}
+
+.gallery__welcome,
+.gallery__end {
+  flex: 0 0 auto;
+  width: 22rem;
+  margin: 0;
+  font-family: var(--font-terminal);
+  font-size: 1.5rem;
+  line-height: 1.3;
+  color: rgba(var(--paper-rgb), 0.75);
+}
+.gallery__welcome-title,
+.gallery__welcome-sub { display: block; min-height: 1.3em; } /* lines keep their space while empty, so nothing jumps */
+.gallery__welcome-title { color: var(--paper); font-size: 2.4rem; }
+
+/* ── One piece: frame + wall label ── */
+.piece {
+  --focus: 0;                                   /* set by Gallery.tsx: 1 = centered */
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 36px;
+  opacity: calc(0.35 + var(--focus) * 0.65);    /* comes alive in the middle */
+  transform: scale(calc(0.94 + var(--focus) * 0.06));
+}
+
+.piece__frame {
+  position: relative;
+  width: clamp(280px, 30vw, 460px);
+  aspect-ratio: 4 / 5;
+  padding: 14px;
+  background: var(--frame);
+  border: 1px solid rgba(var(--paper-rgb), 0.12);
+  box-shadow: 0 30px 80px -30px var(--frame-shadow);
+}
+
+/* Placeholder art: a big letter on the accent color, until real screenshots. */
+.piece__art {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(80% 70% at 30% 20%, var(--accent), var(--frame-deep) 75%);
+  overflow: hidden;
+}
+.piece__art span {
+  font: 400 clamp(8rem, 14vw, 14rem) var(--font-terminal);
+  color: rgba(7, 7, 9, 0.55);
+  mix-blend-mode: multiply;
+}
+
+/* The museum wall label */
+.piece__label {
+  width: 17rem;
+  padding-bottom: 8px;
+}
+.piece__number { margin: 0 0 10px; font: 400 1.1rem var(--font-terminal); color: var(--accent); }
+.piece__title { margin: 0; font: 700 1.35rem/1.2 var(--font-ui); color: var(--paper); }
+.piece__title span { font-weight: 500; opacity: 0.6; }
+.piece__medium { margin: 6px 0 0; font-size: 0.85rem; font-style: italic; color: rgba(var(--paper-rgb), 0.6); }
+.piece__status {
+  display: inline-block;
+  margin: 12px 0 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--ink);
+  font: 700 0.72rem var(--font-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.piece__blurb { margin: 14px 0 0; font-size: 0.95rem; line-height: 1.5; color: rgba(var(--paper-rgb), 0.85); }
+.piece__links { display: flex; gap: 16px; margin: 16px 0 0; }
+.piece__links a {
+  color: var(--paper);
+  font: 700 0.8rem var(--font-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+.piece__links a:hover { color: var(--accent); }
+
+/* ── Phones: a simple vertical list instead of the sideways walk ── */
+@media (max-width: 760px) {
+  .gallery { margin-top: 0; opacity: 1; } /* phones: a plain list, no overlap trick */
+  .gallery__room { position: relative; height: auto; overflow: visible; padding: 0 0 120px; }
+  .gallery__nav { position: sticky; top: 0; margin: 0 0 40px; justify-content: flex-start; overflow-x: auto; }
+  .gallery__track { flex-direction: column; width: auto; padding: 0 20px; gap: 72px; }
+  .gallery__welcome, .gallery__end { width: auto; }
+  .piece { flex-direction: column; align-items: stretch; opacity: 1; transform: none; }
+  .piece__frame { width: 100%; }
+  .piece__label { width: auto; }
+  .gallery__home { position: relative; display: block; margin: 40px auto 0; bottom: auto; left: auto; }
 }

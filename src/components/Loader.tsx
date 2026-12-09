@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from 'react'
+import { isChalk } from '../paint/palette'
 import { heroReady, readyFraction } from '../paint/ready'
 
 const MIN_DURATION = 1200 // ms: quick, but long enough to see the count
@@ -18,7 +19,8 @@ const CURTAIN_TIME = 900  // ms: must match the CSS transition
 //   'light' = chalky off-white board, dark number (contrast with the black hero)
 //   'oil'   = same chalk-black as the hero: white numbers, and 100 shimmers like the oil
 // Try both with ?loader=light or ?loader=oil in the URL.
-const LOADER_STYLE: 'light' | 'oil' = 'oil'
+// It follows the background automatically (chalk background → light loader).
+const LOADER_STYLE: 'light' | 'oil' = isChalk ? 'light' : 'oil'
 const styleFromUrl = new URLSearchParams(window.location.search).get('loader')
 const loaderStyle = styleFromUrl === 'oil' || styleFromUrl === 'light' ? styleFromUrl : LOADER_STYLE
 

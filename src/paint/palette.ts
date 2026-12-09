@@ -19,13 +19,30 @@ export const palettes = {
   winterBreeze:  { base: '#05080c', main: '#23415a', soft: '#a8d8f0', peak: '#f5efe6', accent: '#e07a6b', name: '#f5efe6' },
   auroraNight:   { base: '#03060a', main: '#0e4d4a', soft: '#6ee7b7', peak: '#e0f2fe', accent: '#c084fc', name: '#f0fdf9' },
   goldenDusk:    { base: '#0c0706', main: '#7a2e1c', soft: '#f4a261', peak: '#ffe8a3', accent: '#e63946', name: '#fff4e6' },
+  // Chalk white: like oil on a white dish. Name in charcoal ink so it shows.
+  chalkWhite:    { base: '#ece8e0', main: '#dcd7ce', soft: '#bdb8b0', peak: '#fbfaf7', accent: '#a9a3c4', name: '#18181b' },
   oilSlick:      { base: '#070709', main: '#1a1a24', soft: '#6b6b80', peak: '#e8e8f0', accent: '#9aa0b8', name: '#efece6' }, // name = chalk white
 }
 
 export type PaletteName = keyof typeof palettes
 
 // The palette the site uses. Change this one word to switch the whole look.
-const chosenPalette: PaletteName = 'oilSlick'
+// ── Background: black oil or chalk white? ───────────────────
+// 'dark'  = black oil slick (the original)
+// 'chalk' = chalk-white background, charcoal name, pastel oil sheen
+// Flip it here, or try ?bg=chalk / ?bg=dark in the URL.
+const BACKGROUND: 'dark' | 'chalk' = 'dark'
+const bgFromUrl = new URLSearchParams(window.location.search).get('bg')
+export const theme: 'dark' | 'chalk' = bgFromUrl === 'chalk' || bgFromUrl === 'dark' ? bgFromUrl : BACKGROUND
+export const isChalk = theme === 'chalk'
+
+// The gallery's wall color. The dive into the head fades into this,
+// so it must match --ink inside .gallery in styles.css.
+export const GALLERY_WHITE = '#ece8e0'
+// Tell the CSS which look we're in (it swaps its colors to match).
+document.documentElement.dataset.theme = theme
+
+const chosenPalette: PaletteName = isChalk ? 'chalkWhite' : 'oilSlick'
 
 // While you're deciding: add ?palette=truckArt (any name above) to the URL
 // to try one without editing code. Delete this later if you want.
@@ -60,6 +77,9 @@ export const paintSettings = {
   // The 3D head's entrance: it morphs up out of the liquid as your name finishes.
   headStartsAt: 0.8,       // start forming when the name is this melted (0..1), so they overlap
   headFormSeconds: 1.4,    // how long the morph takes. Quick and smooth.
+
+  // No mouse movement for this many seconds? The name dissolves on its own.
+  autoDissolveAfter: 6,
 }
 
 // Your name: two looks to compare.

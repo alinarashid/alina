@@ -25,6 +25,9 @@ const MAX_YAW = 0.26     // left/right
 const MAX_PITCH = 0.16   // up/down (smaller: the neck cut shows fast)
 const TURN_LAG = 0.05    // slower than the liquid's own glide, so it feels heavy
 
+// Scrolling dives INTO the head: it tilts forward this much (radians, ~57°).
+const DIVE_TILT = 1.0
+
 // A slow idle drift, so it's never perfectly still.
 const IDLE_AMOUNT = 0.03
 const IDLE_PERIOD = 8.0  // seconds
@@ -80,7 +83,14 @@ export function createHead(
   }, undefined, () => onLoaded(null)) // if loading fails, don't hold the site hostage
 
   // Called every frame by the paint loop.
-  function update(options: { mouseX: number; mouseY: number; seconds: number; appear: number; reducedMotion: boolean }) {
+  function update(options: {
+    mouseX: number
+    mouseY: number
+    seconds: number
+    appear: number
+    dive: number // 0..1: how far we've scrolled "into the head"
+    reducedMotion: boolean
+  }) {
     if (!mesh) return
     mesh.visible = options.appear > 0.001 // don't draw it at all until it starts appearing
 
@@ -102,8 +112,11 @@ export function createHead(
       idlePitch = Math.sin((options.seconds * TAU) / (IDLE_PERIOD * 1.618) + 1.7) * IDLE_AMOUNT
     }
 
-    group.rotation.y = yaw + idleYaw
-    group.rotation.x = pitch + idlePitch
+    // While diving, the head bows forward more and more (showing the top of
+    // the head to the camera), and stops following the cursor.
+    const follow = 1 - options.dive
+    group.rotation.y = (yaw + idleYaw) * follow
+    group.rotation.x = (pitch + idlePitch) * follow + options.dive * DIVE_TILT
   }
 
   function dispose() {

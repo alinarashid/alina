@@ -13,6 +13,9 @@ export function PaintHero() {
   const paintRef = usePaintCanvas()
 
   return (
+    // The tall wrapper gives us room to scroll; the hero inside stays pinned
+    // (position: sticky) while the scroll drives the dive into the head.
+    <div className="hero-scroll">
     <section className="hero">
       {/* The liquid + your name + the head (the hook puts a <canvas> in here).
           Decoration, so screen readers skip it... */}
@@ -39,5 +42,6 @@ export function PaintHero() {
         See the work
       </a>
     </section>
+    </div>
   )
 }
