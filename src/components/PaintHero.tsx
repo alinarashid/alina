@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { usePaintCanvas } from '../paint/usePaintCanvas'
+import { TerminalIntro } from './TerminalIntro'
 
 export function PaintHero() {
   const paintRef = usePaintCanvas()
@@ -19,6 +20,9 @@ export function PaintHero() {
 
       {/* ...and get the real heading here instead (invisible on screen). */}
       <h1 className="visually-hidden">Alina Rashid</h1>
+
+      {/* Types itself out once the head has formed. */}
+      <TerminalIntro />
 
       <p className="hero__intro">
         Software engineer &amp; creative technologist

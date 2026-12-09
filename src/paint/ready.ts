@@ -22,3 +22,11 @@ export function markReady(part: Part) {
 export function readyFraction() {
   return done.size / parts.length
 }
+
+// ── A second signal: "the head has finished forming" ──────────
+// The terminal intro waits for this before it starts typing.
+let resolveHeadFormed: () => void
+export const headFormed = new Promise<void>((resolve) => (resolveHeadFormed = resolve))
+export function markHeadFormed() {
+  resolveHeadFormed()
+}

@@ -57,8 +57,9 @@ export const paintSettings = {
   comesBack: false,   // false = once it's gone, it stays gone (until the page reloads)
   reformSpeed: 0.985, // only used if comesBack is true
 
-  // How fast the 3D head forms once your name is gone (smaller = slower entrance).
-  headAppearSpeed: 0.015,
+  // The 3D head's entrance: it morphs up out of the liquid as your name finishes.
+  headStartsAt: 0.8,       // start forming when the name is this melted (0..1), so they overlap
+  headFormSeconds: 1.4,    // how long the morph takes. Quick and smooth.
 }
 
 // Your name: two looks to compare.

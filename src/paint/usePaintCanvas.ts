@@ -23,7 +23,7 @@ import { backgroundVertex, backgroundFragment } from './shaders'
 import { paintColors, paintSettings, hexToRgb } from './palette'
 import { drawNameCanvas } from './nameTexture'
 import { createHead } from './head'
-import { markReady, heroReady } from './ready'
+import { markReady, heroReady, markHeadFormed } from './ready'
 
 const color = (hex: string) => new THREE.Vector3(...hexToRgb(hex))
 
@@ -144,16 +144,18 @@ export function usePaintCanvas() {
     // ── The cursor, the melt, and the head's entrance ──────
     // meltTarget = how much you've interacted (goes up as you move)
     // melt       = what the shader shows; glides toward meltTarget, so it fades SLOWLY
-    // headAppear = 0 until the name is gone, then slowly rises to 1
+    // headAppear = 0 until the name is nearly gone, then morphs in to 1
     const mouse = { targetX: 0.5, targetY: 0.55, smoothX: 0.5, smoothY: 0.55 }
     let meltTarget = 0
     let melt = 0
     let headAppear = 0
+    let headProgress = 0 // 0..1 through the entrance, in real time
     let hasPointer = false
 
-    // Preview shortcut: add ?head to the URL to skip straight to the head.
+    // Preview shortcut: add ?head to the URL to skip the name and watch the
+    // head form right after the loader lifts.
     if (new URLSearchParams(window.location.search).has('head')) {
-      meltTarget = melt = 1
+      heroReady.then(() => setTimeout(() => (meltTarget = melt = 1), 900))
     }
 
     function onPointerMove(event: PointerEvent) {
@@ -187,6 +189,10 @@ export function usePaintCanvas() {
     let lastFrameTime = performance.now()
     let revealTime = Infinity // set once everything is ready (the curtain lifts then)
     heroReady.then(() => (revealTime = performance.now()))
+
+    // People with "reduced motion" on don't get the melt animation, so they'd
+    // never reach the head or the intro. Show them the intro right away.
+    if (reducedMotion) heroReady.then(() => markHeadFormed())
     let frameId = 0
     let isVisible = true
 
@@ -206,17 +212,32 @@ export function usePaintCanvas() {
       mouse.smoothX += (mouse.targetX - mouse.smoothX) * 0.045 // same glide as the old site
       mouse.smoothY += (mouse.targetY - mouse.smoothY) * 0.045
 
-      melt += (meltTarget - melt) * paintSettings.meltSmoothness
+      // The melt glides gently... but once you've stirred enough (target = 1),
+      // the last bit finishes briskly instead of crawling for ~7 seconds.
+      const meltGlide = meltTarget >= 1 ? 0.03 : paintSettings.meltSmoothness
+      melt += (meltTarget - melt) * meltGlide
       if (paintSettings.comesBack) meltTarget *= paintSettings.reformSpeed
 
-      // Once the name is (almost) fully gone, the head slowly forms.
-      const headTarget = melt > 0.97 ? 1 : 0
-      headAppear += (headTarget - headAppear) * paintSettings.headAppearSpeed
+      // The head's entrance runs on a real clock (not a slow glide), so it's
+      // quick and finishes cleanly. It starts while the last bits of your name
+      // are still dissolving, so one flows into the other.
+      if (melt > paintSettings.headStartsAt) {
+        headProgress = Math.min(headProgress + step / paintSettings.headFormSeconds, 1)
+      } else if (paintSettings.comesBack) {
+        headProgress = Math.max(headProgress - step / paintSettings.headFormSeconds, 0)
+      }
+      // Ease in and out (slow start, quick middle, soft landing).
+      headAppear = reducedMotion
+        ? (headProgress > 0 ? 1 : 0)
+        : headProgress < 0.5
+          ? 4 * headProgress ** 3
+          : 1 - (-2 * headProgress + 2) ** 3 / 2
 
       uniforms.uTime.value = reducedMotion ? 0 : liquidTime
       uniforms.uMouse.value.set(mouse.smoothX, mouse.smoothY)
       uniforms.uMelt.value = reducedMotion ? 0 : melt
       uniforms.uHeadAppear.value = headAppear
+      if (headAppear >= 0.98) markHeadFormed() // tells the terminal intro to start typing
       uniforms.uGrainSeed.value = reducedMotion ? 0.5 : seconds % 1
 
       head.update({

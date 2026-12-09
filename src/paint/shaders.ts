@@ -243,9 +243,21 @@ export const headVertex = /* glsl */ `
   varying vec3 vViewPos;    // where the surface is (as the camera sees it)
 
   void main() {
-    // A gentle wobble so the surface moves like liquid.
+    // The entrance: the head morphs up OUT of the liquid.
+    //   • it starts as a blobby, lumpy shape (big noise bumps on the surface)
+    //   • a little smaller and lower, as if still under the surface
+    //   • and settles into the real face as uHeadAppear reaches 1
+    float unformed = 1.0 - uHeadAppear;
     float n = layeredNoise(position.xy * 3.0 + uTime);
-    vec3 wobbled = position + normal * (n - 0.5) * 0.024 * uHeadAppear;
+    float lumps = layeredNoise(position.xy * 1.6 + position.z + uTime * 3.0);
+
+    float wobble = 0.024 * uHeadAppear              // the gentle liquid wobble it keeps
+                 + 0.22 * unformed * unformed;       // the big blobby morph at the start
+    vec3 shaped = position + normal * ((n * 0.5 + lumps * 0.5) - 0.5) * wobble;
+    shaped *= mix(0.88, 1.0, uHeadAppear);           // grows into full size
+    shaped.y -= 0.18 * unformed * unformed;          // rises up out of the liquid
+
+    vec3 wobbled = shaped;
 
     vec4 viewPos = modelViewMatrix * vec4(wobbled, 1.0);
     vViewPos = viewPos.xyz;
@@ -300,6 +312,16 @@ export const headFragment = /* glsl */ `
     float form = pow(1.0 - facing, 1.2) * 0.35;      // a soft hint across the face
     color += sheen * (rim * 0.9 + form) * uHeadAppear;
 
-    gl_FragColor = vec4(finish(color, point, pixel), uHeadAppear);
+    // The entrance, on screen: the head doesn't fade in evenly, it CONDENSES
+    // out of the liquid in swirly patches (each spot has its own moment,
+    // taken from the liquid's own swirl pattern), with a bright oily edge
+    // where it's forming, like a meniscus on water.
+    float formPoint = clamp((layeredNoise(point * 4.0 + uTime * 2.0) - 0.25) / 0.5, 0.0, 1.0);
+    float formed = smoothstep(formPoint - 0.2, formPoint + 0.2, uHeadAppear * 1.4 - 0.2);
+    if (formed < 0.01) discard; // not formed here yet: draw nothing (so it doesn't hide anything)
+    float formingEdge = 1.0 - abs(formed * 2.0 - 1.0); // peaks halfway through forming
+    color += sheen * formingEdge * 0.6;
+
+    gl_FragColor = vec4(finish(color, point, pixel), formed);
   }
 `

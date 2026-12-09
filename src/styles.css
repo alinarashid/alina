@@ -7,6 +7,7 @@
   --ink: #070709;          /* deep black, same as the liquid's base */
   --paper: #f5efe6;        /* warm off-white text */
   --font-ui: 'Inter Tight', system-ui, sans-serif; /* small poster text */
+  --font-terminal: 'VT323', ui-monospace, Menlo, monospace; /* Linux console */
   --edge: clamp(20px, 3vw, 40px);                  /* space from the screen edges */
 }
 
@@ -206,4 +207,51 @@ html.lens-active * {
   .loader__count--done { animation: none; }
   .loader { transition: opacity 0.3s; }
   .loader--leaving { transform: none; opacity: 0; }
+}
+
+/* ── Terminal intro (left side, after the head forms) ─────── */
+
+.terminal {
+  position: absolute;
+  left: var(--edge);
+  top: 50%;
+  transform: translateY(-50%);   /* vertically centered */
+  width: min(36rem, 34vw);        /* stays left of the head */
+  margin: 0;
+  font-family: var(--font-terminal);
+  font-size: clamp(1rem, 1.35vw, 1.35rem);
+  line-height: 1.35;
+  color: var(--paper);
+  text-shadow: 0 0 8px rgba(245, 239, 230, 0.25); /* a faint CRT glow */
+  pointer-events: none;           /* the cursor can still stir the liquid behind */
+}
+
+.terminal__line { margin: 0; white-space: pre-wrap; }
+.terminal__output { opacity: 0.82; margin-bottom: 0.1em; }
+.terminal__line + .terminal__line:not(.terminal__output) { margin-top: 0.7em; } /* space before each new command */
+
+.terminal__user { color: #7ee2a8; }  /* classic green user@host */
+.terminal__path { color: #7aa7ff; }  /* blue path */
+
+/* The blinking block cursor. */
+.terminal__cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1em;
+  margin-left: 0.1em;
+  vertical-align: -0.15em;
+  background: var(--paper);
+  animation: cursor-blink 1s steps(1) infinite;
+}
+
+/* On narrow screens there's no room beside the head: sit at the bottom instead. */
+@media (max-width: 760px) {
+  .terminal {
+    top: auto;
+    bottom: calc(var(--edge) + 3rem);
+    transform: none;
+    width: auto;
+    right: var(--edge);
+    font-size: 1rem;
+  }
 }
