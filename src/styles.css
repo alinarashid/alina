@@ -154,6 +154,59 @@ html.lens-active * {
 }
 .hero__cta:hover { opacity: 0.75; }
 
+/* ── Your links (GitHub, LinkedIn, ...) ───────────────────── */
+/* Shared: a plain row of uppercase links with a thin underline on hover. */
+.contact {
+  display: flex;
+  gap: clamp(14px, 1.6vw, 24px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact a {
+  display: inline-block;
+  padding: 10px 0;            /* bigger tap area without looking bigger */
+  color: var(--paper);
+  font: 700 clamp(0.75rem, 1vw, 0.85rem) var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  border-bottom: 1.5px solid transparent;
+  transition: border-color 0.2s;
+}
+.contact a:hover,
+.contact a:focus-visible { border-bottom-color: currentColor; }
+
+/* Hero: top-right corner, across from the intro line. */
+.hero__links {
+  position: absolute;
+  top: calc(var(--edge) - 10px); /* -10px = the links' tap padding, so the text lines up with the intro */
+  right: var(--edge);
+}
+
+/* Phones: no room for two corners at the top, so the links sit under the intro. */
+@media (max-width: 760px) {
+  .hero__links { top: calc(var(--edge) + 2.4rem); left: var(--edge); right: auto; }
+}
+
+/* Gallery bar: right end, on the same line as the category tabs. */
+.contact--bar {
+  position: absolute;
+  top: 17px; /* lines the text up with the tabs */
+  right: var(--edge);
+  z-index: 3;
+}
+
+/* End of the walk: big terminal-style links. */
+.contact--big { flex-direction: column; gap: 0; margin-top: 10px; }
+.contact--big a {
+  font: 400 clamp(1.8rem, 2.6vw, 2.4rem) var(--font-terminal);
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 4px 0;
+}
+.contact--big a::before { content: '> '; opacity: 0.4; } /* a little prompt arrow */
+
 /* ── Loader (1 → 100) ─────────────────────────────────────── */
 
 .loader {
@@ -289,6 +342,7 @@ html.lens-active * {
 }
 
 /* While diving, the words fade out quickly (gone by 1/6 of the way in). */
+.hero__links,
 .hero__intro,
 .hero__mark,
 .hero__scroll,
@@ -351,6 +405,11 @@ html.lens-active * {
 .gallery__tab:hover { color: var(--paper); }
 .gallery__tab--active { color: var(--paper); border-bottom-color: var(--paper); }
 
+/* Smaller laptops: tabs move left so they don't run into the links. */
+@media (max-width: 1200px) {
+  .gallery__nav { justify-content: flex-start; }
+}
+
 /* "ALINA" bottom-left: back home */
 .gallery__home {
   position: absolute;
@@ -392,6 +451,8 @@ html.lens-active * {
 .gallery__welcome-title,
 .gallery__welcome-sub { display: block; min-height: 1.3em; } /* lines keep their space while empty, so nothing jumps */
 .gallery__welcome-title { color: var(--paper); font-size: 2.4rem; }
+.gallery__end p { margin: 0; }
+.gallery__end-title { margin-top: 28px !important; color: var(--paper); font-size: 2.4rem; }
 
 /* ── One piece: frame + wall label ── */
 .piece {
@@ -463,6 +524,7 @@ html.lens-active * {
 /* ── Phones: a simple vertical list instead of the sideways walk ── */
 @media (max-width: 760px) {
   .gallery { margin-top: 0; opacity: 1; } /* phones: a plain list, no overlap trick */
+  .contact--bar { display: none; } /* the links are at the end of the list instead */
   .gallery__room { position: relative; height: auto; overflow: visible; padding: 0 0 120px; }
   .gallery__nav { position: sticky; top: 0; margin: 0 0 40px; justify-content: flex-start; overflow-x: auto; }
   .gallery__track { flex-direction: column; width: auto; padding: 0 20px; gap: 72px; }

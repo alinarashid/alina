@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { usePaintCanvas } from '../paint/usePaintCanvas'
+import { ContactLinks } from './ContactLinks'
 import { TerminalIntro } from './TerminalIntro'
 
 export function PaintHero() {
@@ -32,6 +33,9 @@ export function PaintHero() {
         <br />
         Building things you can play with.
       </p>
+
+      {/* GitHub, LinkedIn, ... top-right (edit them in src/content/contact.ts). */}
+      <ContactLinks className="hero__links" />
 
       {/* Your name in the corner, bold poster style. */}
       <p className="hero__mark" aria-hidden="true">Alina</p>

@@ -18,6 +18,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { useEffect, useRef, useState } from 'react'
+import { ContactLinks } from './ContactLinks'
 import { TypedWelcome } from './TypedWelcome'
 import { categories, projects } from '../content/projects'
 
@@ -173,8 +174,16 @@ export function Gallery() {
             </article>
           ))}
 
-          <p className="gallery__end">That's the hall, for now. More on the workbench soon.</p>
+          {/* The last stop: how to reach you. */}
+          <div className="gallery__end">
+            <p>That's the hall, for now. More on the workbench soon.</p>
+            <p className="gallery__end-title">Say hi.</p>
+            <ContactLinks className="contact--big" />
+          </div>
         </div>
+
+        {/* Your links, at the right end of the top bar */}
+        <ContactLinks className="contact--bar" />
 
         {/* Back home */}
         <button type="button" className="gallery__home" onClick={goHome}>
