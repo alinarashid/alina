@@ -1,0 +1,209 @@
+/* ─────────────────────────────────────────────────────────────
+   styles.css
+   Colors and fonts live in variables at the top.
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  --ink: #070709;          /* deep black, same as the liquid's base */
+  --paper: #f5efe6;        /* warm off-white text */
+  --font-ui: 'Inter Tight', system-ui, sans-serif; /* small poster text */
+  --edge: clamp(20px, 3vw, 40px);                  /* space from the screen edges */
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Cursor: the liquify lens ─────────────────────────────── */
+
+/* While the lens is on, it IS the cursor, so hide the normal arrow everywhere
+   (the * also beats links' own pointer cursor). Only applied when the lens is
+   active, so touch and reduced-motion users keep their normal cursor. */
+html.lens-active,
+html.lens-active * {
+  cursor: none;
+}
+
+.lens-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 110;          /* above everything, even the loader */
+  pointer-events: none;  /* never blocks clicks */
+}
+
+.lens {
+  position: fixed;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow:
+    inset 3px 3px 8px -3px rgba(255, 255, 255, 0.42),  /* light catching the top-left */
+    inset -3px -3px 8px -3px rgba(0, 0, 0, 0.3);       /* shade at the bottom-right */
+  will-change: transform, opacity;
+}
+
+/* Hidden on screen, still read by screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── Hero ─────────────────────────────────────────────────── */
+
+.hero {
+  position: relative;
+  height: 100vh;
+  min-height: 560px;
+  overflow: hidden;
+  background: var(--ink); /* shows if WebGL isn't available */
+}
+
+.hero__paint {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* The small poster text in each corner. Shared style first: */
+.hero__intro,
+.hero__mark,
+.hero__scroll,
+.hero__cta {
+  position: absolute;
+  margin: 0;
+  font-weight: 700;
+  font-size: clamp(0.75rem, 1vw, 0.95rem);
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--paper);
+}
+
+.hero__intro { top: var(--edge); left: var(--edge); max-width: 26rem; }
+
+.hero__mark {
+  bottom: var(--edge);
+  left: var(--edge);
+  font-weight: 900;
+  font-size: clamp(1.4rem, 2vw, 1.9rem);
+  letter-spacing: -0.04em;
+}
+
+.hero__scroll {
+  bottom: var(--edge);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.hero__cta {
+  bottom: var(--edge);
+  right: var(--edge);
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 1.5px solid currentColor;
+}
+.hero__cta:hover { opacity: 0.75; }
+
+/* ── Loader (1 → 100) ─────────────────────────────────────── */
+
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 100;              /* above everything */
+  display: grid;
+  place-items: center;       /* the count sits dead center */
+  background-color: #141416; /* chalk black (each look below sets its own) */
+  color: var(--paper);
+  transition: transform 0.9s cubic-bezier(0.76, 0, 0.24, 1); /* the curtain */
+}
+
+/* Chalk dust: a layer of fine noise drawn with an SVG filter. */
+.loader::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.35;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* When leaving, the whole screen slides up and away. */
+.loader--leaving { transform: translateY(-100%); }
+
+.loader__digit { display: inline-block; min-width: 0.62em; text-align: center; } /* each digit gets its own box, so switching digits doesn't jiggle */
+
+/* The terminal font is drawn small, so we size it up to sit evenly next to the marker. */
+.loader__digit--terminal { font-size: 1.4em; line-height: 0.8; }
+
+/* The terminal cursor blinks while loading. */
+.loader__cursor { display: inline-block; margin-left: 0.08em; animation: cursor-blink 0.9s steps(1) infinite; }
+@keyframes cursor-blink { 50% { opacity: 0; } }
+
+/* At 100 the rainbow needs plain inline text to show through, and the cursor rests. */
+.loader__count--done .loader__digit,
+.loader__count--done .loader__cursor { display: inline; animation: none; }
+
+.loader__count {
+  position: relative;        /* sits above the chalk dust */
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(1.8rem, 3vw, 2.8rem); /* big enough for both fonts' character to show */
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums; /* every digit the same width */
+  opacity: 0.9;
+  text-shadow: 0 0 1px rgba(245, 239, 230, 0.6); /* slightly soft, like chalk */
+}
+
+/* ── Loader look 1: LIGHT (contrast) ──
+   An off-white chalk board with a dark number.
+   The curtain lifts off it to reveal the black oil underneath. */
+.loader--light { background-color: #f1ede6; color: #141416; }
+.loader--light::before {
+  opacity: 0.35;
+  /* same dust, but dark specks on the light board */
+  filter: invert(1);
+  mix-blend-mode: multiply;
+}
+.loader--light .loader__count { text-shadow: 0 0 1px rgba(20, 20, 22, 0.5); }
+
+/* ── Loader look 2: OIL (matched) ──
+   The same deep black as the hero. Numbers stay white while
+   counting; only 100 bursts into the oil rainbow. */
+.loader--oil { background-color: #070709; }
+.loader--oil::before { opacity: 0.12; } /* a whisper of chalk, so the black stays deep */
+
+.loader__count--done {
+  font-weight: 700;
+  background: linear-gradient(90deg, #ff5fa2, #ffb347, #c6f36b, #44e0d2, #7a6bff, #ff5fa2);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  animation: oil-shimmer 1.2s linear infinite;
+}
+@keyframes oil-shimmer { to { background-position: 300% 0; } }
+
+/* People who turned off animations: no slide, just a quick fade. */
+@media (prefers-reduced-motion: reduce) {
+  .loader__count--done { animation: none; }
+  .loader { transition: opacity 0.3s; }
+  .loader--leaving { transform: none; opacity: 0; }
+}

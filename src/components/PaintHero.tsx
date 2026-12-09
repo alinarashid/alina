@@ -1,0 +1,38 @@
+// ─────────────────────────────────────────────────────────────
+// PaintHero.tsx
+// The first screen.
+//   • Background: the living liquid (WebGL canvas)
+//   • Your name: painted INSIDE the liquid by the shader, so it can melt
+//   • Corners: small, sharp text, studio-poster style
+// ─────────────────────────────────────────────────────────────
+
+import { usePaintCanvas } from '../paint/usePaintCanvas'
+
+export function PaintHero() {
+  const canvasRef = usePaintCanvas()
+
+  return (
+    <section className="hero">
+      {/* The liquid + your name. Decoration, so screen readers skip it... */}
+      <canvas ref={canvasRef} className="hero__paint" aria-hidden="true" />
+
+      {/* ...and get the real heading here instead (invisible on screen). */}
+      <h1 className="visually-hidden">Alina Rashid</h1>
+
+      <p className="hero__intro">
+        Software engineer &amp; creative technologist
+        <br />
+        Building things you can play with.
+      </p>
+
+      {/* Your name in the corner, bold poster style. */}
+      <p className="hero__mark" aria-hidden="true">Alina</p>
+
+      <p className="hero__scroll">(Scroll)</p>
+
+      <a className="hero__cta" href="#work">
+        See the work
+      </a>
+    </section>
+  )
+}

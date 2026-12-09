@@ -1,18 +1,18 @@
 # About me
 
-## Hero one-liner (draft options, pick or rewrite)
-- 
-- 
-- 
+## Hero one-liner (pick one)
+1. I build things you can play with.
+2. Software engineer who loves it when the pieces click.
+3. Building interactive, colorful, slightly playful things for the web.
 
-## About paragraph (3–5 sentences, sounds like me)
+## About paragraph (draft v1)
 
+Hi, I'm Alina! I'm a software engineer who loves building interactive things on the web, the kind you want to click, drag, and poke at.
 
-## Answer these first (rough is fine)
-1. How would a friend describe what I do, in one sentence?
-2. What got me into coding?
-3. What kind of stuff do I love building most?
-4. What am I doing right now?
-5. What do I want to do next / what roles am I open to?
-6. One fun or weird fact about me:
-7. Things I love outside code:
+I fell for coding the same way I fall for flat-pack furniture: there's a pattern, a pile of pieces, and that very specific joy when everything finally clicks into place.
+
+Right now I'm in Year Up's software pathway (hello, Java 👋) and building small, fun projects on the side. Mostly frontend, mostly colorful.
+
+Next, I'm looking for a software engineering role where I get to build things people actually enjoy using.
+
+Off the clock: hunting down good food, newly converted to evening walks, and playing way too many co-op games. Also, I'm left-handed, so maybe don't sit to my left at dinner.
