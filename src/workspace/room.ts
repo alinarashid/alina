@@ -109,7 +109,6 @@ export type Room = {
   setClock: (time: Date, colonOn: boolean) => void
   deskLampLight: THREE.PointLight
   deskLampGlow: THREE.MeshBasicMaterial
-  fairySparkles: THREE.Group
   toggleBlinds: () => void
   tick: (time: number, still: boolean) => void // little animations: tea steam, spinning record, sparkles, blinds
   // Where the camera goes to look at each item.
@@ -251,73 +250,50 @@ export function buildRoom(): Room {
   moon.position.set(RIGHT_X - 0.4, win.y, win.z)
   root.add(moon)
 
-  // ── Fairy lights (clickable): draped in swags along the top of the window
-  // wall, with strands hanging down between the hooks. Each bulb sparkles.
+  // ── Fairy lights (clickable): looped all the way around the ceiling in
+  // soft swags (left wall → back wall → window wall), like a cute border.
   const fairy = clickable('lights')
   const fairyBulbs = new THREE.MeshBasicMaterial({ color: '#ffbf5a', toneMapped: false }) // warm, always glowing
   const bulbGeometry = new THREE.SphereGeometry(0.026, 12, 10)
   const wireMaterial = new THREE.MeshStandardMaterial({ color: '#6f7a5e', roughness: 0.6 })
-  const STRING_Y = ROOM.height - 0.18
-  const STRING_X = RIGHT_X - 0.035
-  const hooks = [BACK_Z + 0.05, BACK_Z + 0.5, BACK_Z + 1.0, BACK_Z + 1.5, BACK_Z + 2.0, BACK_Z + 2.5]
-  const bulbSpots: THREE.Vector3[] = []
-  // Swags: the wire droops between each pair of hooks (a soft U shape)
-  for (let h = 0; h < hooks.length - 1; h++) {
-    const points: THREE.Vector3[] = []
-    for (let k = 0; k <= 12; k++) {
-      const t = k / 12
-      const z = hooks[h] + (hooks[h + 1] - hooks[h]) * t
-      points.push(new THREE.Vector3(STRING_X, STRING_Y - Math.sin(t * Math.PI) * 0.16, z))
+  const STRING_Y = ROOM.height - 0.1
+  const IN = 0.035 // how far off the wall the string hangs
+  const FRONT_Z = ROOM.depth / 2 - 0.08
+  // The corners the string runs through, in order
+  const corners = [
+    new THREE.Vector3(LEFT_X + IN, STRING_Y, FRONT_Z),
+    new THREE.Vector3(LEFT_X + IN, STRING_Y, BACK_Z + IN),
+    new THREE.Vector3(RIGHT_X - IN, STRING_Y, BACK_Z + IN),
+    new THREE.Vector3(RIGHT_X - IN, STRING_Y, FRONT_Z),
+  ]
+  for (let c = 0; c < corners.length - 1; c++) {
+    const from = corners[c], to = corners[c + 1]
+    const spans = Math.max(1, Math.round(from.distanceTo(to) / 0.5)) // a hook about every half meter
+    for (let sIndex = 0; sIndex < spans; sIndex++) {
+      const points: THREE.Vector3[] = []
+      for (let k = 0; k <= 10; k++) {
+        const t = (sIndex + k / 10) / spans
+        const point = from.clone().lerp(to, t)
+        point.y -= Math.sin((k / 10) * Math.PI) * 0.1 // the droop between two hooks
+        points.push(point)
+      }
+      fairy.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 16, 0.004, 5), wireMaterial))
+      for (const k of [2, 4, 6, 8]) {
+        const bulb = new THREE.Mesh(bulbGeometry, fairyBulbs)
+        bulb.position.copy(points[k])
+        bulb.position.y -= 0.02 // bulbs hang just under the wire
+        fairy.add(bulb)
+      }
+      const hook = sphere(0.012, '#d8d4cc')
+      hook.position.copy(points[0])
+      fairy.add(hook)
     }
-    fairy.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.004, 5), wireMaterial))
-    for (const t of [0.2, 0.4, 0.6, 0.8]) bulbSpots.push(points[Math.round(t * 12)].clone())
   }
-  // Strands hanging straight down from each hook, a little shorter over the window
-  const dropLengths = [1.0, 0.45, 0.3, 0.38, 0.32, 0.6]
-  hooks.forEach((z, h) => {
-    const length = dropLengths[h]
-    const top = new THREE.Vector3(STRING_X, STRING_Y, z)
-    const bottom = new THREE.Vector3(STRING_X - 0.005, STRING_Y - length, z + 0.01)
-    fairy.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(top, bottom), 4, 0.0035, 5), wireMaterial))
-    for (let d = 0.12; d <= length + 0.001; d += 0.12) bulbSpots.push(new THREE.Vector3(STRING_X - 0.004, STRING_Y - d, z + 0.008))
-    const hook = sphere(0.012, '#d8d4cc')
-    hook.position.copy(top)
-    fairy.add(hook)
-  })
-  // Bulbs + a soft star-shaped sparkle on each (sprites always face the camera)
-  const sparkleTexture = canvasTexture(64, 64, (ctx) => {
-    const glowGradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-    glowGradient.addColorStop(0, 'rgba(255,240,200,1)')
-    glowGradient.addColorStop(0.25, 'rgba(255,200,120,0.45)')
-    glowGradient.addColorStop(1, 'rgba(255,180,90,0)')
-    ctx.fillStyle = glowGradient
-    ctx.fillRect(0, 0, 64, 64)
-    ctx.fillStyle = 'rgba(255,250,230,0.9)' // the four-point twinkle
-    ctx.beginPath()
-    ctx.moveTo(32, 2); ctx.lineTo(35, 29); ctx.lineTo(62, 32); ctx.lineTo(35, 35)
-    ctx.lineTo(32, 62); ctx.lineTo(29, 35); ctx.lineTo(2, 32); ctx.lineTo(29, 29)
-    ctx.closePath(); ctx.fill()
-  })
-  const fairySparkles = new THREE.Group()
-  fairy.add(fairySparkles)
-  bulbSpots.forEach((spot, i) => {
-    const bulb = new THREE.Mesh(bulbGeometry, fairyBulbs)
-    bulb.position.copy(spot)
-    fairy.add(bulb)
-    const sparkle = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: sparkleTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    }))
-    sparkle.position.copy(spot)
-    sparkle.scale.setScalar(0.12)
-    sparkle.userData.phase = random() * Math.PI * 2 // each bulb twinkles at its own moment
-    sparkle.userData.speed = 1.5 + random() * 2.5
-    fairySparkles.add(sparkle)
-  })
   // A few real lights along the string, so the walls glow warm
   const fairyLights: THREE.PointLight[] = []
-  for (const [y, z] of [[ROOM.height - 0.4, BACK_Z + 0.6], [ROOM.height - 0.4, BACK_Z + 2.1]]) {
-    const light = new THREE.PointLight(COLORS.warmLight, 0.6, 4, 1.4)
-    light.position.set(RIGHT_X - 0.7, y - 0.2, z)
+  for (const [x, z] of [[LEFT_X + 0.6, BACK_Z + 0.6], [ROOM_CENTER_X + 0.6, BACK_Z + 0.5], [RIGHT_X - 0.6, BACK_Z + 1.8]]) {
+    const light = new THREE.PointLight(COLORS.warmLight, 0.5, 3.5, 1.4)
+    light.position.set(x, ROOM.height - 0.45, z)
     fairy.add(light)
     fairyLights.push(light)
   }
@@ -444,11 +420,39 @@ export function buildRoom(): Room {
   mat.position.set(3.2, onDesk + 0.003, deskZ + 0.12)
   root.add(mat)
 
-  // ── Curved monitor (clickable): showing the oil-slick colors ──
+  // ── Soft dark-brown tech: curved monitor, compact keyboard, laptop ──
+  const TECH = '#3b302b'        // warm dark brown body
+  const KEY_LIGHT = '#d9cfc4'   // beige keys
+  const KEY_DARK = '#a59789'    // taupe modifier keys
+
+  // Curved monitor (clickable): shows the site's homepage; clicking it
+  // takes you back to the website (see main.ts).
   const monitor = clickable('monitor')
+  const homepage = canvasTexture(1024, 440, (ctx) => {
+    // Transparent canvas: only the words. The shader paints the oil slick under them.
+    ctx.fillStyle = '#f3efe6'
+    ctx.font = '700 15px "Inter Tight", system-ui, sans-serif'
+    ctx.fillText('SOFTWARE ENGINEER & CREATIVE TECHNOLOGIST', 34, 44)
+    ctx.fillText('BUILDING THINGS YOU CAN PLAY WITH.', 34, 64)
+    ctx.textAlign = 'right'
+    ctx.fillText('GITHUB   LINKEDIN   MEDIUM   EMAIL', 990, 44)
+    ctx.fillText('SEE THE WORK', 990, 410)
+    ctx.fillRect(990 - ctx.measureText('SEE THE WORK').width, 415, ctx.measureText('SEE THE WORK').width, 2)
+    ctx.textAlign = 'left'
+    ctx.font = '900 30px "Inter Tight", system-ui, sans-serif'
+    ctx.fillText('ALINA', 34, 412)
+    ctx.textAlign = 'center'
+    ctx.globalAlpha = 0.7
+    ctx.font = '500 14px "Inter Tight", system-ui, sans-serif'
+    ctx.fillText('(SCROLL)', 512, 410)
+    ctx.globalAlpha = 1
+    ctx.font = '96px "Homemade Apple", cursive' // the big handwritten name in the middle
+    ctx.fillText('Alina', 512, 250)
+  })
+  homepage.wrapS = THREE.RepeatWrapping
   const screenMaterial = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, // the curved screen is seen from its inside
-    uniforms: { uTime: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uWords: { value: homepage } },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
@@ -456,61 +460,123 @@ export function buildRoom(): Room {
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       uniform float uTime;
-      // Slow swirling rainbow bands on near-black, like the site's oil hero.
+      uniform sampler2D uWords;
+      // The homepage: slow swirling rainbow bands on near-black (the oil hero) + its text.
       void main() {
         vec2 p = vUv * vec2(4.0, 2.0);
         float t = uTime * 0.15;
         float swirl = sin(p.x * 1.7 + sin(p.y * 2.3 + t) * 1.5 + t) + sin(p.y * 1.3 - t * 0.7);
         vec3 rainbow = 0.5 + 0.5 * cos(6.2831 * (swirl * 0.35 + vec3(0.0, 0.33, 0.67)));
         float film = smoothstep(0.2, 1.0, abs(sin(swirl * 2.0)));
-        gl_FragColor = vec4(mix(vec3(0.04, 0.04, 0.05), rainbow * 0.85, film * 0.7), 1.0);
+        vec3 color = mix(vec3(0.04, 0.04, 0.05), rainbow * 0.6, film * 0.55);
+        vec4 words = texture2D(uWords, vec2(1.0 - vUv.x, vUv.y)); // seen from inside the curve, so flip
+        gl_FragColor = vec4(mix(color, words.rgb, words.a), 1.0);
       }
     `,
   })
-  // A gently curved screen: a thin slice of a big cylinder
-  const curve = 0.5 // how much of a circle (radians) the screen wraps
-  const radius = 1.15 / curve
-  const screenShape = new THREE.CylinderGeometry(radius, radius, 0.48, 32, 1, true, Math.PI - curve / 2, curve)
-  const screen = new THREE.Mesh(screenShape, screenMaterial)
+  const curve = 0.5                   // how much of a circle (radians) the screen wraps
+  const radius = 1.1 / curve
+  const screen = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, 0.46, 40, 1, true, Math.PI - curve / 2, curve),
+    screenMaterial,
+  )
   screen.position.z = radius - 0.02
   monitor.add(screen)
-  const bezel = solid(new THREE.CylinderGeometry(radius + 0.015, radius + 0.015, 0.52, 32, 1, true, Math.PI - curve / 2 - 0.01, curve + 0.02), COLORS.black, { side: THREE.DoubleSide })
-  bezel.position.z = radius - 0.02
+  // Bezel: a thick, soft-edged curved slab behind the screen (an arc shape, extruded upward)
+  const arc = new THREE.Shape()
+  const span = curve / 2 + 0.03, inner = radius + 0.02, outer = radius + 0.05
+  for (let k = 0; k <= 30; k++) {
+    const a = Math.PI - span + (2 * span * k) / 30
+    k === 0 ? arc.moveTo(inner * Math.sin(a), -inner * Math.cos(a)) : arc.lineTo(inner * Math.sin(a), -inner * Math.cos(a))
+  }
+  for (let k = 30; k >= 0; k--) {
+    const a = Math.PI - span + (2 * span * k) / 30
+    arc.lineTo(outer * Math.sin(a), -outer * Math.cos(a))
+  }
+  const bezelGeometry = new THREE.ExtrudeGeometry(arc, { depth: 0.5, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 5, curveSegments: 4 })
+  bezelGeometry.rotateX(-Math.PI / 2)
+  const bezel = solid(bezelGeometry, TECH, { roughness: 0.55 })
+  bezel.position.set(0, -0.25, radius - 0.02)
   monitor.add(bezel)
-  const neck = box(0.06, 0.3, 0.05, COLORS.black)
-  neck.position.set(0, -0.36, -0.04)
+  const neck = soft(0.17, 0.3, 0.035, 0.015, TECH, { roughness: 0.55 })
+  neck.position.set(0, -0.36, -0.09)
+  neck.rotation.x = -0.12
   monitor.add(neck)
-  const foot = box(0.3, 0.015, 0.2, COLORS.black)
-  foot.position.set(0, -0.505, -0.01)
-  monitor.add(foot)
-  monitor.position.set(3.55, onDesk + 0.51, BACK_Z + 0.2)
+  const stand = soft(0.42, 0.03, 0.24, 0.014, TECH, { roughness: 0.55 })
+  stand.position.set(0, -0.495, -0.04)
+  monitor.add(stand)
+  monitor.position.set(3.55, onDesk + 0.51, BACK_Z + 0.22)
   monitor.rotation.y = -0.08
-  const screenLight = new THREE.PointLight('#a9b8ff', 1.2, 2.2, 2)
+  const screenLight = new THREE.PointLight('#c9b8ff', 1.0, 2.2, 2)
   screenLight.position.set(0, 0, 0.35)
   monitor.add(screenLight)
   add(monitor)
 
-  // Keyboard + mouse
-  const keyboard = box(0.62, 0.025, 0.17, COLORS.black, { roughness: 0.6 })
-  keyboard.position.set(3.55, onDesk + 0.013, deskZ + 0.0)
-  root.add(keyboard)
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 14; c++) {
-      const key = box(0.032, 0.012, 0.03, '#2c2c31', { roughness: 0.5 })
-      key.position.set(3.55 - 0.27 + c * 0.0415, onDesk + 0.03, deskZ - 0.06 + r * 0.04)
-      key.castShadow = false
-      root.add(key)
+  // Rows of soft keys, drawn as one "instanced" mesh per color (fast)
+  function keyRows(rows: number[][], keySize: number, gap: number, dark: (row: number, col: number, count: number) => boolean) {
+    const light: THREE.Matrix4[] = [], darkKeys: THREE.Matrix4[] = []
+    const width = Math.max(...rows.map((row) => row.reduce((sum, w) => sum + w * keySize + gap, -gap)))
+    rows.forEach((row, r) => {
+      let x = -width / 2
+      row.forEach((w, c) => {
+        const keyWidth = w * keySize + (w - 1) * gap
+        const matrix = new THREE.Matrix4().compose(
+          new THREE.Vector3(x + keyWidth / 2, 0, -((rows.length - 1) / 2) * (keySize + gap) + r * (keySize + gap)),
+          new THREE.Quaternion(),
+          new THREE.Vector3(keyWidth / keySize, 1, 1),
+        )
+        ;(dark(r, c, row.length) ? darkKeys : light).push(matrix)
+        x += keyWidth + gap
+      })
+    })
+    const group = new THREE.Group()
+    const geometry = new RoundedBoxGeometry(keySize, keySize * 0.45, keySize, 2, keySize * 0.22)
+    for (const [list, color] of [[light, KEY_LIGHT], [darkKeys, KEY_DARK]] as const) {
+      const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.6 }), list.length)
+      list.forEach((m, i) => mesh.setMatrixAt(i, m))
+      mesh.castShadow = true
+      group.add(mesh)
     }
+    return group
   }
-  const mouse = sphere(0.045, COLORS.black, { roughness: 0.4 })
+  // A compact 75% layout: widths in "keys" (1 = a normal key)
+  const layout = [
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1],
+    [1.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, 1],
+    [1.75, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25, 1],
+    [2.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.75, 1, 1],
+    [1.25, 1.25, 1.25, 6.25, 1, 1, 1, 1, 1, 1],
+  ]
+  const modifier = (r: number, c: number, count: number) =>
+    c === 0 || c >= count - (r === 4 ? 6 : 1) || (r === 0 && c === count - 2) || (r === 4 && c < 3)
+
+  // Keyboard
+  const keyboard = new THREE.Group()
+  const keyboardCase = soft(0.5, 0.032, 0.17, 0.012, TECH, { roughness: 0.55 })
+  keyboardCase.position.y = 0.016
+  keyboard.add(keyboardCase)
+  const keyboardKeys = keyRows(layout, 0.028, 0.004, modifier)
+  keyboardKeys.position.y = 0.038
+  keyboard.add(keyboardKeys)
+  keyboard.position.set(3.55, onDesk, deskZ + 0.0)
+  keyboard.rotation.x = 0.03 // a gentle typing tilt
+  root.add(keyboard)
+  const mouse = sphere(0.045, TECH, { roughness: 0.45 })
   mouse.scale.set(0.8, 0.45, 1.2)
   mouse.position.set(3.98, onDesk + 0.02, deskZ + 0.14)
   root.add(mouse)
 
   // ── Laptop (clickable): open, showing a terminal ────────────
   const laptop = clickable('laptop')
-  const base = box(0.5, 0.018, 0.35, '#3a3a40', { roughness: 0.35, metalness: 0.4 })
+  const base = soft(0.5, 0.022, 0.35, 0.01, TECH, { roughness: 0.55 })
+  base.position.y = 0.011
   laptop.add(base)
+  const laptopKeys = keyRows(layout.slice(0, 4).concat([[1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25]]), 0.026, 0.004, modifier)
+  laptopKeys.position.set(0, 0.025, -0.06)
+  laptop.add(laptopKeys)
+  const trackpad = soft(0.15, 0.004, 0.08, 0.003, '#4a3d37', { roughness: 0.4 })
+  trackpad.position.set(0, 0.023, 0.12)
+  laptop.add(trackpad)
   const screenTexture = canvasTexture(512, 320, (ctx) => {
     ctx.fillStyle = '#0b0c0a'
     ctx.fillRect(0, 0, 512, 320)
@@ -528,17 +594,17 @@ export function buildRoom(): Room {
     ctx.fillRect(20, 44 + 6 * 42 - 20, 13, 24)
   })
   const lid = new THREE.Group()
-  const lidBack = box(0.5, 0.33, 0.012, '#3a3a40', { roughness: 0.35, metalness: 0.4 })
-  lidBack.position.y = 0.165
+  const lidBack = soft(0.5, 0.34, 0.016, 0.014, TECH, { roughness: 0.55 }) // thick, soft bezel all round
+  lidBack.position.y = 0.17
   lid.add(lidBack)
-  const laptopScreen = glow(new THREE.PlaneGeometry(0.46, 0.29), '#ffffff')
+  const laptopScreen = glow(new THREE.PlaneGeometry(0.44, 0.27), '#ffffff')
   ;(laptopScreen.material as THREE.MeshBasicMaterial).map = screenTexture
-  laptopScreen.position.set(0, 0.165, 0.007)
+  laptopScreen.position.set(0, 0.175, 0.0085)
   lid.add(laptopScreen)
-  lid.position.set(0, 0.009, -0.17)
+  lid.position.set(0, 0.02, -0.17)
   lid.rotation.x = -0.28
   laptop.add(lid)
-  laptop.position.set(2.95, onDesk + 0.012, deskZ + 0.1)
+  laptop.position.set(2.95, onDesk, deskZ + 0.1)
   laptop.rotation.y = 0.15
   add(laptop)
 
@@ -563,10 +629,7 @@ export function buildRoom(): Room {
   lamp.position.set(4.2, onDesk, BACK_Z + 0.42)
   add(lamp)
 
-  // Little green tin, pink flower coaster
-  const tin = cylinder(0.06, 0.06, 0.03, '#8fbf9a', 20, { metalness: 0.3, roughness: 0.4 })
-  tin.position.set(4.05, onDesk + 0.015, deskZ + 0.26)
-  root.add(tin)
+  // Pink flower coaster
   const coaster = new THREE.Group()
   for (let i = 0; i < 8; i++) {
     const petal = cylinder(0.035, 0.035, 0.008, '#f0835a', 12)
@@ -707,32 +770,56 @@ export function buildRoom(): Room {
   candle.position.set(2.02, stackY, deskZ + 0.2)
   add(candle)
 
-  // ── Green rolling cart (clickable), left of the desk ────────
+  // ── Sage rolling cart (clickable), left of the desk: three deep, soft trays
+  // on round tube frames, with a handle at each end and little castors.
   const cart = clickable('cart')
-  const cartW = 0.45, cartD = 0.36
-  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const leg = cylinder(0.012, 0.012, 0.74, COLORS.cartGreen, 8, { roughness: 0.5 })
-    leg.position.set((x * cartW) / 2, 0.42, (z * cartD) / 2)
-    cart.add(leg)
-    const wheel = sphere(0.03, '#3a3a3e')
-    wheel.position.set((x * cartW) / 2, 0.03, (z * cartD) / 2)
-    cart.add(wheel)
-  }
-  for (const y of [0.12, 0.42, 0.72]) {
-    const floor = box(cartW, 0.015, cartD, COLORS.cartGreen, { roughness: 0.5 })
+  const SAGE = '#8fa88a'
+  const cartW = 0.5, cartD = 0.36
+  const trayY = [0.14, 0.44, 0.74]   // height of each tray's floor
+  const TRAY_DEPTH = 0.1
+  for (const y of trayY) {
+    const floor = soft(cartW, 0.014, cartD, 0.006, SAGE, { roughness: 0.45 })
     floor.position.y = y
     cart.add(floor)
-    for (const [w, d, x, z] of [[cartW, 0.01, 0, cartD / 2], [cartW, 0.01, 0, -cartD / 2], [0.01, cartD, cartW / 2, 0], [0.01, cartD, -cartW / 2, 0]]) {
-      const rim = box(w, 0.08, d, COLORS.cartGreen, { roughness: 0.5 })
-      rim.position.set(x, y + 0.04, z)
-      cart.add(rim)
+    // Walls with a rolled (rounded) top lip
+    for (const [w, d, x, z] of [[cartW, 0.012, 0, cartD / 2], [cartW, 0.012, 0, -cartD / 2], [0.012, cartD, cartW / 2, 0], [0.012, cartD, -cartW / 2, 0]]) {
+      const wall = soft(w, TRAY_DEPTH, d, 0.005, SAGE, { roughness: 0.45 })
+      wall.position.set(x, y + TRAY_DEPTH / 2, z)
+      cart.add(wall)
+    }
+    for (const [length, x, z, turn] of [[cartW, 0, cartD / 2, 0], [cartW, 0, -cartD / 2, 0], [cartD, cartW / 2, 0, 1], [cartD, -cartW / 2, 0, 1]]) {
+      const lip = cylinder(0.011, 0.011, length + 0.01, SAGE, 12, { roughness: 0.4 })
+      lip.rotation.z = Math.PI / 2
+      if (turn) lip.rotation.y = Math.PI / 2
+      lip.position.set(x, y + TRAY_DEPTH, z)
+      cart.add(lip)
     }
   }
-  const board = box(cartW + 0.02, 0.02, cartD + 0.02, '#c9a77c')
-  board.position.y = 0.8
-  cart.add(board)
+  // Side frames: two upright tubes at each end, joined by a curved handle on top
+  for (const side of [-1, 1]) {
+    const x = side * (cartW / 2 + 0.012)
+    for (const z of [-cartD / 2 + 0.05, cartD / 2 - 0.05]) {
+      const post = cylinder(0.011, 0.011, 0.8, SAGE, 12, { roughness: 0.4 })
+      post.position.set(x, 0.07 + 0.4, z)
+      cart.add(post)
+    }
+    const handle = solid(new THREE.TorusGeometry((cartD - 0.1) / 2, 0.011, 10, 24, Math.PI), SAGE, { roughness: 0.4 })
+    handle.rotation.y = Math.PI / 2
+    handle.position.set(x, 0.87, 0)
+    cart.add(handle)
+  }
+  // Castors
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const swivel = cylinder(0.014, 0.014, 0.03, '#2d2d30', 10)
+    swivel.position.set((x * (cartW - 0.06)) / 2, 0.1, (z * (cartD - 0.06)) / 2)
+    cart.add(swivel)
+    const wheel = cylinder(0.035, 0.035, 0.025, '#2d2d30', 16, { roughness: 0.4 })
+    wheel.rotation.x = Math.PI / 2
+    wheel.position.set((x * (cartW - 0.06)) / 2, 0.035, (z * (cartD - 0.06)) / 2)
+    cart.add(wheel)
+  }
   // On top: a soft pink alarm clock (real time) and a little purple record player
-  const cartTop = 0.81 // y of the cart's top board
+  const cartTop = trayY[2] + 0.007 // floor of the top tray
   const alarm = new THREE.Group()
   const alarmBody = soft(0.2, 0.12, 0.07, 0.03, '#ec8a9c')
   alarmBody.position.y = 0.075
@@ -829,20 +916,66 @@ export function buildRoom(): Room {
   turntable.position.set(0.1, cartTop, 0.04)
   turntable.rotation.y = -0.15
   cart.add(turntable)
-  // In the tiers: claw clips, a snack bag, folded clothes
-  ;['#f2b8d4', '#c6f36b', '#e9d8c8'].forEach((color, i) => {
-    const clip = sphere(0.04, color, { roughness: 0.4 })
-    clip.scale.set(1.3, 0.6, 0.7)
-    clip.position.set(-0.12 + i * 0.12, 0.46, 0.05)
-    cart.add(clip)
+  // Middle tray: a jar of colored pencils, a paint palette, a trailing plant
+  const pencilJar = cylinder(0.05, 0.05, 0.1, '#e9efe9', 20, { roughness: 0.15, transparent: true, opacity: 0.55 })
+  pencilJar.position.set(-0.15, trayY[1] + 0.057, 0.02)
+  cart.add(pencilJar)
+  ;['#e8634f', '#f5a640', '#f5d34e', '#8fc98a', '#7aa7ff', '#c9a6e8', '#f2a3c8', '#3b302b', '#ffffff'].forEach((color, i) => {
+    const angle = (i / 9) * Math.PI * 2
+    const pencil = cylinder(0.006, 0.006, 0.17, color, 6)
+    pencil.position.set(-0.15 + Math.cos(angle) * 0.025, trayY[1] + 0.1, 0.02 + Math.sin(angle) * 0.025)
+    pencil.rotation.set(Math.sin(angle) * 0.18, 0, -Math.cos(angle) * 0.18)
+    cart.add(pencil)
   })
-  const snack = box(0.18, 0.12, 0.06, '#f5c96b')
-  snack.position.set(0.08, 0.5, -0.08)
-  snack.rotation.z = 0.3
-  cart.add(snack)
-  const clothes = box(0.38, 0.1, 0.3, '#efe4e2')
-  clothes.position.y = 0.18
-  cart.add(clothes)
+  const palette = soft(0.2, 0.025, 0.12, 0.008, '#f4f0ea', { roughness: 0.5 })
+  palette.position.set(0.06, trayY[1] + 0.02, 0.04)
+  palette.rotation.y = 0.1
+  cart.add(palette)
+  ;['#e8634f', '#f5a640', '#f5d34e', '#8fc98a', '#7aa7ff', '#c9a6e8'].forEach((color, i) => {
+    const pan = soft(0.026, 0.008, 0.04, 0.003, color, { roughness: 0.6 })
+    pan.position.set(0.06 - 0.075 + i * 0.03, trayY[1] + 0.035, 0.04 - Math.sin(0.1) * (i * 0.03 - 0.075))
+    pan.rotation.y = 0.1
+    cart.add(pan)
+  })
+  const pot = cylinder(0.045, 0.036, 0.07, '#f3efe9', 16, { roughness: 0.6 })
+  pot.position.set(0.17, trayY[1] + 0.042, -0.08)
+  cart.add(pot)
+  // Trailing plant: little leaves along a few vines spilling over the front edge
+  const leafGeometry = new THREE.SphereGeometry(0.018, 8, 6)
+  const leafMaterial = new THREE.MeshStandardMaterial({ color: '#6fa05e', roughness: 0.6 })
+  for (let vine = 0; vine < 5; vine++) {
+    const dir = -0.6 + vine * 0.35
+    for (let k = 0; k < 9; k++) {
+      const t = k / 8
+      const leaf = new THREE.Mesh(leafGeometry, leafMaterial)
+      leaf.scale.set(1, 0.45, 1.5)
+      const out = Math.min(t * 0.32, 0.22)                          // reaches out to the tray edge...
+      const drop = Math.max(0, t * 0.32 - 0.22) * 2.2               // ...then hangs down over it
+      leaf.position.set(0.17 + Math.sin(dir) * out, trayY[1] + 0.09 + (1 - t) * 0.03 - drop, -0.08 + Math.cos(dir) * out)
+      leaf.rotation.set(random() * 1.5, random() * 3, random() * 1.5)
+      leaf.castShadow = true
+      cart.add(leaf)
+    }
+  }
+  // Bottom tray: sketchbooks and a little woven basket
+  ;[['#f2b8d4', 0.012], ['#8fc0c8', 0.024], ['#f6efe2', 0.012]].forEach(([color, h], i) => {
+    const book = soft(0.24, h as number, 0.17, 0.004, color as string, { roughness: 0.7 })
+    book.position.set(-0.08, trayY[0] + 0.012 + [0.006, 0.024, 0.042][i], 0.0)
+    book.rotation.y = (i - 1) * 0.08
+    cart.add(book)
+  })
+  const basket = solid(new THREE.CylinderGeometry(0.075, 0.065, 0.085, 20, 4), '#d7b98e', {
+    roughness: 0.9,
+    map: canvasTexture(128, 64, (ctx) => { // woven look: alternating little bars
+      ctx.fillStyle = '#d7b98e'; ctx.fillRect(0, 0, 128, 64)
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) {
+        ctx.fillStyle = (x + y) % 2 ? '#c4a073' : '#e3c9a2'
+        ctx.fillRect(x * 8, y * 8, 8, 8)
+      }
+    }),
+  })
+  basket.position.set(0.15, trayY[0] + 0.05, 0.0)
+  cart.add(basket)
   cart.position.set(1.3, 0, BACK_Z + 0.35)
   add(cart)
 
@@ -932,7 +1065,8 @@ export function buildRoom(): Room {
     polaroids: { position: v(2.05, 2.15, BACK_Z + 1.3), target: v(2.05, 2.15, BACK_Z) },
     board: { position: v(0.95, 2.2, BACK_Z + 1.5), target: v(0.95, 2.2, BACK_Z) },
     blinds: { position: v(2.9, 1.9, BACK_Z + 1.6), target: v(RIGHT_X, 1.95, BACK_Z + 1.05) },
-    cart: { position: v(0.75, 1.3, BACK_Z + 1.8), target: v(1.3, 0.6, BACK_Z + 0.35) },
+    cart: { position: v(0.85, 1.35, BACK_Z + 1.75), target: v(1.3, 0.6, BACK_Z + 0.35) },
+    website: { position: v(3.53, 1.46, BACK_Z + 0.62), target: v(3.55, 1.46, BACK_Z + 0.2) }, // right up to the monitor
     lights: { position: v(1.6, 2.2, 1.2), target: v(RIGHT_X, 2.9, BACK_Z + 0.9) },
     tea: { position: v(2.2, 1.35, deskZ + 0.85), target: v(2.45, 1.0, deskZ + 0.2) },
     desklamp: { position: v(2.2, 1.55, deskZ + 0.95), target: v(1.95, 1.2, BACK_Z + 0.2) },
@@ -952,11 +1086,6 @@ export function buildRoom(): Room {
       moon.intensity = 0.8 + eased * 2.2
     }
     if (still) return
-    // Fairy light sparkle: each bulb flares now and then
-    fairySparkles.children.forEach((sparkle) => {
-      const wave = Math.max(0, Math.sin(time * sparkle.userData.speed + sparkle.userData.phase))
-      sparkle.scale.setScalar(0.09 + Math.pow(wave, 6) * 0.13)
-    })
     record.rotation.y = -time * 1.2 // the record turns slowly
     for (const puff of steam) {
       const t = (time * 0.35 + puff.userData.offset) % 1 // 0 → 1, then starts again
@@ -969,6 +1098,6 @@ export function buildRoom(): Room {
   return {
     root, clickables, lampLight, lampGlow, candleLight, candleFlame,
     fairyLights, fairyBulbs, screenLight, screenMaterial, setClock, views,
-    deskLampLight, deskLampGlow, tick, fairySparkles, toggleBlinds,
+    deskLampLight, deskLampGlow, tick, toggleBlinds,
   }
 }

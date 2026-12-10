@@ -25,10 +25,9 @@ export const items: Record<string, Item> = {
     link: { label: 'See the workbench', href: '/#work' },
   },
   monitor: {
-    hint: 'the big screen',
-    title: 'The big screen',
-    text: 'Placeholder: where the bigger builds happen. Right now it’s the oil-slick hero of this very site.',
-    link: { label: 'See the work', href: '/#work' },
+    hint: 'back to the website ↩',
+    title: 'The website',
+    text: 'Click the screen to go back to the homepage.',
   },
   lamp: {
     hint: 'the mushroom lamp',
@@ -63,7 +62,7 @@ export const items: Record<string, Item> = {
   cart: {
     hint: 'the little cart',
     title: 'Everything within reach',
-    text: 'Placeholder: a pink alarm clock (that’s your real time), a little record player, claw clips and snacks. The essentials.',
+    text: 'Placeholder: a pink alarm clock (that’s your real time), a little record player, pencils, paints, sketchbooks and a plant. The essentials.',
   },
   tea: {
     hint: 'my tea',

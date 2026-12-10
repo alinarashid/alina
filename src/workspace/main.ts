@@ -217,7 +217,6 @@ async function start() {
     fairyOn = !fairyOn
     room.fairyLights.forEach((light) => (light.visible = fairyOn))
     room.fairyBulbs.color.set(fairyOn ? '#ffbf5a' : '#8a8478')
-    room.fairySparkles.visible = fairyOn
   }
 
   // ── The TV's power button ───────────────────────────────────
@@ -270,6 +269,17 @@ async function start() {
     // Once on: keep the faint glare when looking at the TV, hide it inside the room.
     const glareGoal = where === 'outside' ? 1 : 0
     u.uGlare.value += (glareGoal - u.uGlare.value) * Math.min(1, dt * 4)
+  }
+
+  // The monitor shows the homepage: clicking it flies you into the screen
+  // and then takes you back to the website.
+  function goToWebsite() {
+    if (hovered) setGlow(hovered, false)
+    hovered = null
+    tooltip.hidden = true
+    controls.enabled = false
+    document.body.classList.add('leaving')
+    flyTo(room.views.website, reducedMotion ? 0.2 : 1.2, () => { window.location.href = '/' })
   }
 
   function toggleDeskLamp() {
@@ -365,6 +375,7 @@ async function start() {
     const group = pick(event.clientX, event.clientY)
     if (!group) return
     const key = group.userData.item as string
+    if (key === 'monitor') { goToWebsite(); return }
     if (key === 'lamp') toggleLamp()
     if (key === 'candle') toggleCandle()
     if (key === 'lights') toggleFairy()

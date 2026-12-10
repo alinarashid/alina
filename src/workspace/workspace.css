@@ -112,3 +112,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141217; col
   #card.card--open { transform: none; }
   #tooltip { display: none; }
 }
+
+/* Clicking the monitor: the room fades out as the camera flies into the screen */
+#room { transition: opacity 0.9s ease 0.4s; }
+.leaving #room { opacity: 0; }
