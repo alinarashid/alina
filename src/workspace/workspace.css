@@ -1,0 +1,110 @@
+/* ─────────────────────────────────────────────────────────────
+   workspace.css: the overlay bits on top of the 3D room
+   (home link, hint, hover label, the card). Matches the gallery:
+   chalk white, charcoal text, square corners.
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  --ink: #ece8e0;
+  --paper: #18181b;
+  --font-ui: 'Inter Tight', system-ui, sans-serif;
+  --font-terminal: 'VT323', ui-monospace, monospace;
+  --edge: clamp(20px, 3vw, 40px);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #141217; color: var(--paper); font-family: var(--font-ui); }
+#room { display: block; width: 100vw; height: 100vh; touch-action: none; opacity: 0; transition: opacity 0.8s; }
+.ready #room { opacity: 1; }
+
+/* Top-left: back to the main site. Bottom-left: the hint. */
+.home {
+  position: fixed;
+  top: var(--edge);
+  left: var(--edge);
+  color: #f3eee6;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+  font: 900 1.4rem var(--font-ui);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.hint {
+  position: fixed;
+  left: var(--edge);
+  bottom: var(--edge);
+  margin: 0;
+  font: 1.25rem var(--font-terminal);
+  color: #f3eee6;                      /* light: it sits over the dark carpet at night */
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+  opacity: 0.8;
+  transition: opacity 0.3s;
+}
+.focused .hint { opacity: 0; }
+/* Inside the room vs. looking at the whole TV: show the matching hint. */
+.hint--outside { display: none; }
+.outside .hint--inside { display: none; }
+.outside .hint--outside { display: inline; }
+
+/* The label that follows the cursor over an object */
+#tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  padding: 6px 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.1rem var(--font-terminal);
+}
+
+/* The card for each object: slides in from the right */
+#card {
+  position: fixed;
+  top: 50%;
+  right: var(--edge);
+  width: min(360px, calc(100vw - 2 * var(--edge)));
+  padding: 28px 28px 24px;
+  background: rgba(251, 246, 236, 0.96);
+  box-shadow: 0 20px 60px -20px rgba(40, 30, 20, 0.35);
+  transform: translate(30px, -50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s, transform 0.35s;
+}
+#card.card--open { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
+.card__title { margin: 0 0 10px; font: 400 2.2rem/1 var(--font-terminal); }
+.card__text { margin: 0 0 18px; font-size: 0.98rem; line-height: 1.55; }
+.card__link,
+.card__back {
+  display: inline-block;
+  margin-right: 14px;
+  padding: 10px 14px;
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 0.75rem var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+}
+.card__link[hidden] { display: none; } /* only cards with a link show the button */
+.card__back { background: transparent; color: var(--paper); padding-left: 0; padding-right: 0; border-bottom: 1.5px solid currentColor; }
+.card__close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* Phones: the card sits at the bottom instead of the side */
+@media (max-width: 640px) {
+  #card { top: auto; bottom: var(--edge); transform: translateY(30px); }
+  #card.card--open { transform: none; }
+  #tooltip { display: none; }
+}

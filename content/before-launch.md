@@ -72,6 +72,13 @@ Right now: a working MVP on your Mac (`~/leads-map-tool`), running on 130 **gene
 - [ ] Then give it a live frame in the gallery (ask Claude)
 - [ ] Until then: keep its placeholder frame, or move it to the workbench list
 
+## 4d. Workspace (3D room in the TV, on the `workspace` branch)
+
+- [ ] **More stickers for the TV:** Alina will send more sticker ideas; Claude draws them (`src/workspace/stickers.ts`)
+- [ ] Real words for each object's card (`src/workspace/items.ts`), incl. what's on the lilac sticky notes
+- [ ] Optional: real photos in the polaroid grid
+- [ ] The portal from the hero into the workspace, then merge `workspace` into `main`
+
 ## 5. Bugs found while making the gallery replays
 
 - [ ] **EDGAR MCP: the date filter may not work.** Searching with a start date of 2026-01-01 still returned C3.ai's 10-K from 2025-06-23. Check how `start_date` / `end_date` are passed to the SEC.

@@ -1,0 +1,68 @@
+// ─────────────────────────────────────────────────────────────
+// items.ts
+// What each clickable thing in the workspace says.
+//
+// Edit freely: title = the card's heading, text = the little story,
+// link = an optional button on the card. The keys (laptop, lamp, ...)
+// match the objects built in room.ts.
+//
+// Most of these are placeholder text for the prototype: replace them
+// with your own words.
+// ─────────────────────────────────────────────────────────────
+
+export type Item = {
+  title: string
+  text: string
+  hint: string // the little label shown on hover
+  link?: { label: string; href: string }
+}
+
+export const items: Record<string, Item> = {
+  laptop: {
+    hint: 'the laptop',
+    title: 'Currently building',
+    text: 'Whatever is open on this screen is what I’m making right now. Usually something you can play with.',
+    link: { label: 'See the workbench', href: '/#work' },
+  },
+  monitor: {
+    hint: 'the big screen',
+    title: 'The big screen',
+    text: 'Placeholder: where the bigger builds happen. Right now it’s the oil-slick hero of this very site.',
+    link: { label: 'See the work', href: '/#work' },
+  },
+  lamp: {
+    hint: 'the mushroom lamp',
+    title: 'Lights',
+    text: 'My little mushroom lamp. Click it to switch it on and off.',
+  },
+  candle: {
+    hint: 'the candle',
+    title: 'Night mode',
+    text: 'Placeholder: a candle, a quiet room, and one more bug to fix before bed. Click to blow it out (or light it again).',
+  },
+  books: {
+    hint: 'the books',
+    title: 'Reading & learning',
+    text: 'Placeholder: what you’re reading and learning right now.',
+  },
+  polaroids: {
+    hint: 'the polaroids',
+    title: 'My people',
+    text: 'Placeholder: the polaroids on my wall. Your real photos can go in here.',
+  },
+  notes: {
+    hint: 'the sticky notes',
+    title: 'Notes to self',
+    text: 'Placeholder: what’s really written on your lilac sticky notes.',
+  },
+  cart: {
+    hint: 'the little cart',
+    title: 'Everything within reach',
+    text: 'Placeholder: clock, tablet, AirPods, claw clips and snacks. The essentials.',
+  },
+  lights: {
+    hint: 'the fairy lights',
+    title: 'Fairy lights',
+    text: 'They make the whole room feel warm. Click to switch them on and off.',
+  },
+}
