@@ -160,10 +160,10 @@ export function buildTV(room: Size) {
   // Speaker grille: rows of little holes
   const grille = document.createElement('canvas')
   grille.width = 256
-  grille.height = 64
+  grille.height = 44
   const g = grille.getContext('2d')!
   g.fillStyle = '#4a4741'
-  for (let row = 0; row < 3; row++) {
+  for (let row = 0; row < 2; row++) { // two rows of holes
     for (let col = 0; col < 14; col++) {
       g.beginPath()
       g.arc(12 + col * 17.5 + (row % 2) * 8, 12 + row * 20, 4.5, 0, Math.PI * 2)
@@ -173,10 +173,10 @@ export function buildTV(room: Size) {
   const grilleTexture = new THREE.CanvasTexture(grille)
   grilleTexture.colorSpace = THREE.SRGBColorSpace
   const speaker = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.2, 0.3),
+    new THREE.PlaneGeometry(1.2, 0.3 * 44 / 64),
     new THREE.MeshStandardMaterial({ map: grilleTexture, transparent: true, roughness: 0.7 }),
   )
-  speaker.position.set(1.05, -1.12, face)
+  speaker.position.set(1.05, -1.07, face) // top row stays where it was
   tv.add(speaker)
 
   // ── Three gold stars on the top bezel ───────────────────────
