@@ -20,12 +20,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { ContactLinks } from './ContactLinks'
 import { TypedWelcome } from './TypedWelcome'
-import { categories, projects } from '../content/projects'
+import { categories, githubProfile, projects } from '../content/projects'
 
 export function Gallery() {
   const sectionRef = useRef<HTMLElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(categories[0].id)
+  // Finished work hangs in frames; the workbench gets its own list at the end.
+  const framedProjects = projects.filter((project) => project.category !== 'workbench')
+  const workbench = projects.filter((project) => project.category === 'workbench')
   const [arrived, setArrived] = useState(false) // true once you've reached the gallery
 
   useEffect(() => {
@@ -114,6 +117,18 @@ export function Gallery() {
     window.scrollTo({ top: sectionTop + Math.max(centered, 0), behavior: 'smooth' })
   }
 
+  // The live preview can't feel the mouse itself (the link covers it), so
+  // pass the cursor position in (0..1 across the frame). Aurora uses it to
+  // react like it's hearing sound; projects that don't listen just ignore it.
+  function sendPointerToPreview(event: React.PointerEvent<HTMLAnchorElement>) {
+    const box = event.currentTarget.getBoundingClientRect()
+    const preview = event.currentTarget.querySelector('iframe')
+    preview?.contentWindow?.postMessage(
+      { type: 'pointer', x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height },
+      '*',
+    )
+  }
+
   function goHome() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -140,19 +155,51 @@ export function Gallery() {
         <div ref={trackRef} className="gallery__track">
           <TypedWelcome start={arrived} />
 
-          {projects.map((project, index) => (
+          {framedProjects.map((project, index) => (
             <article
               key={project.title}
               className="piece"
               data-category={project.category}
               style={{ '--accent': project.accent } as React.CSSProperties}
             >
-              {/* The framed artwork (a placeholder until we add real screenshots/videos) */}
-              <div className="piece__frame">
-                <div className="piece__art" aria-hidden="true">
-                  <span>{project.title.charAt(0)}</span>
+              {project.preview ? (
+                // The project itself, running live inside the frame.
+                // The whole frame is a link: click it to open and try it for real.
+                <a
+                  className="piece__frame piece__frame--live"
+                  href={project.links?.live ?? project.links?.code ?? project.preview}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={project.links?.live ? `Open ${project.title} live and try it` : `See ${project.title}`}
+                  onPointerMove={sendPointerToPreview}
+                >
+                  <LivePreview src={project.preview} title={project.title} width={project.previewWidth} />
+                  <span className="piece__try" aria-hidden="true">
+                    {project.links?.live ? 'Click to try it ↗' : 'See it on GitHub ↗'}
+                  </span>
+                </a>
+              ) : project.slides ? (
+                // Pictures crossfading in the frame; click to see the project.
+                <a
+                  className="piece__frame piece__frame--live"
+                  href={project.links?.live ?? project.links?.code}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`See ${project.title}`}
+                >
+                  <Slideshow slides={project.slides} title={project.title} />
+                  <span className="piece__try" aria-hidden="true">
+                    {project.links?.live ? 'Click to try it ↗' : 'See it on GitHub ↗'}
+                  </span>
+                </a>
+              ) : (
+                // The framed artwork (a placeholder until we add real screenshots/videos)
+                <div className="piece__frame">
+                  <div className="piece__art" aria-hidden="true">
+                    <span>{project.title.charAt(0)}</span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* The museum wall label */}
               <div className="piece__label">
@@ -174,9 +221,43 @@ export function Gallery() {
             </article>
           ))}
 
+          {/* The workbench: what's being built right now, as a terminal-style list */}
+          {workbench.length > 0 && (
+            <section className="piece workbench" data-category="workbench" aria-label="On the workbench">
+              <p className="workbench__prompt">
+                <span className="terminal__user">alina@studio</span>:<span className="terminal__path">~/workbench</span>$ ls
+              </p>
+              <ul className="workbench__list">
+                {workbench.map((project) => (
+                  <li key={project.title} style={{ '--accent': project.accent } as React.CSSProperties}>
+                    <p className="workbench__name">
+                      {project.title.toLowerCase().replace(/\s+/g, '-')}/
+                      {project.status && <span className="workbench__status">{project.status}</span>}
+                    </p>
+                    <p className="workbench__blurb">{project.blurb}</p>
+                    <p className="workbench__medium">{project.medium}</p>
+                    {project.links && (
+                      <p className="workbench__links">
+                        {project.links.live && (
+                          <a href={project.links.live} target="_blank" rel="noreferrer">Live ↗</a>
+                        )}
+                        {project.links.code && (
+                          <a href={project.links.code} target="_blank" rel="noreferrer">Code ↗</a>
+                        )}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <a className="workbench__more" href={githubProfile} target="_blank" rel="noreferrer">
+                More on GitHub ↗
+              </a>
+            </section>
+          )}
+
           {/* The last stop: how to reach you. */}
           <div className="gallery__end">
-            <p>That's the hall, for now. More on the workbench soon.</p>
+            <p>That's the hall, for now.</p>
             <p className="gallery__end-title">Say hi.</p>
             <ContactLinks className="contact--big" />
           </div>
@@ -193,3 +274,73 @@ export function Gallery() {
     </section>
   )
 }
+
+// ─────────────────────────────────────────────────────────────
+// A project running live inside its frame.
+// With a width, the page is drawn at that size (like a laptop screen)
+// and shrunk to fit the frame, so desktop apps keep their desktop layout.
+// ─────────────────────────────────────────────────────────────
+function LivePreview({ src, title, width }: { src: string; title: string; width?: number }) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(1)
+
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box || !width) return
+    // Re-measure whenever the frame changes size (window resizes etc.).
+    const observer = new ResizeObserver(() => setScale(box.clientWidth / width))
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [width])
+
+  const sizing = width
+    ? { width, height: width * 1.25, transform: `scale(${scale})`, transformOrigin: '0 0' } // 1.25 = the frame's 4:5 shape
+    : undefined
+
+  return (
+    <div ref={boxRef} className="piece__live-box">
+      <iframe
+        className="piece__live"
+        src={src}
+        title={`${title}, running live`}
+        loading="lazy"
+        tabIndex={-1}
+        aria-hidden="true"
+        // inert = the page inside can't take the keyboard focus (Lunna puts the
+        // cursor in its chat box on load, which would drag our page around).
+        {...{ inert: '' }}
+        style={sizing}
+      />
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pictures that slowly crossfade, one after another, on a loop.
+// ─────────────────────────────────────────────────────────────
+const SLIDE_SECONDS = 3.5 // how long each picture stays
+
+function Slideshow({ slides, title }: { slides: string[]; title: string }) {
+  const [shown, setShown] = useState(0)
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return // just the first picture
+    const timer = window.setInterval(() => setShown((i) => (i + 1) % slides.length), SLIDE_SECONDS * 1000)
+    return () => clearInterval(timer)
+  }, [slides.length])
+
+  return (
+    <div className="piece__slides">
+      {slides.map((src, i) => (
+        <img
+          key={src}
+          src={src}
+          alt={i === 0 ? title : ''}
+          loading={i === 0 ? 'eager' : 'lazy'} // the first picture shows right away
+          className={i === shown ? 'is-shown' : ''}
+        />
+      ))}
+    </div>
+  )
+}
+

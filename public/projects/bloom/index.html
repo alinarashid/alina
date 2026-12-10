@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bloom</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fleur+De+Leah&family=Cormorant+Garamond:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+               font-family: ui-monospace, Menlo, monospace; color: #e8ecf4; }
+  canvas { display: block; }
+
+  /* Nothing overlays the flower any more. Wrappers ignore the mouse so
+     drags reach the canvas; only the buttons themselves catch clicks. */
+  #title, #wordWrap, #vignette { pointer-events: none; }
+  #side { pointer-events: auto; }
+
+  /* darkens the corners so the eye goes to the flower and the UI reads */
+  #vignette { position: fixed; inset: 0; z-index: 2;
+              background:
+                radial-gradient(ellipse at 50% 48%,
+                  rgba(0,0,0,0) 32%, rgba(0,0,0,.45) 78%, rgba(0,0,0,.72) 100%),
+                linear-gradient(to right,
+                  rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 26%); }
+
+  /* ---- title, top centre ---- */
+  #title {
+    position: fixed; top: 26px; left: 50%; transform: translateX(-50%);
+    font-family: 'Fleur De Leah', cursive;
+    font-size: clamp(46px, 8vw, 86px);
+    line-height: 1; margin: 0; font-weight: 400;
+    color: #ffe6bd;
+    text-shadow: 0 0 34px rgba(255,178,88,.55), 0 0 78px rgba(255,140,50,.28);
+    z-index: 6; white-space: nowrap;
+  }
+
+  /* ---- controls, left edge ---- */
+  #side {
+    position: fixed; left: 34px; top: 50%; transform: translateY(-50%);
+    z-index: 6; display: flex; flex-direction: column; gap: 22px;
+    max-width: 210px;
+  }
+
+  .label { font-size: 10px; letter-spacing: .26em; text-transform: uppercase;
+           color: #b6a883; margin-bottom: 9px;
+           text-shadow: 0 0 12px rgba(255,190,110,.3); }
+
+  .stack { display: flex; flex-direction: column; gap: 6px;
+           align-items: flex-start; }
+
+  /* ============================================================
+     STONE BUTTONS — rendered in Blender, two states each
+
+     ::before  the resting stone
+     ::after   the lit stone, sitting on top at opacity 0
+
+     Hover and selection cross-fade the lit render in. Swapping two real
+     renders beats brightening one with a filter, because the lighting
+     genuinely changes instead of the whole image just going paler.
+     ============================================================ */
+  button {
+    position: relative; isolation: isolate;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 16px; font-weight: 600; letter-spacing: .1em;
+    color: #ffeec6;
+    padding: 14px 30px; cursor: pointer; text-align: center;
+    background: none; border: none; border-radius: 0;
+    min-width: 152px;
+    transition: transform .3s, color .3s, letter-spacing .3s, filter .3s;
+    text-shadow: 0 0 10px rgba(255,180,90,.75), 0 1px 2px rgba(0,0,0,.85);
+    filter: drop-shadow(0 3px 6px rgba(0,0,0,.55));
+  }
+
+  button::before {
+    content: ''; position: absolute; inset: 0; z-index: -2;
+    background: var(--stone) center / 100% 100% no-repeat;
+  }
+
+  button::after {
+    content: ''; position: absolute; inset: -14%; z-index: -1;
+    background: var(--stone-lit) center / 100% 100% no-repeat;
+    opacity: 0; transition: opacity .35s; pointer-events: none;
+  }
+
+  button:hover:not(:disabled),
+  button.sel {
+    color: #fffaef;
+    transform: translateX(5px) scale(1.03);
+    letter-spacing: .14em;
+    filter: drop-shadow(0 3px 8px rgba(0,0,0,.5))
+            drop-shadow(0 0 16px rgba(255,180,90,.55));
+  }
+  button:hover:not(:disabled)::after { opacity: .85; }
+  button.sel::after { opacity: 1; }
+
+  button:disabled { opacity: .35; cursor: default; }
+
+  /* a different stone for each button in a stack */
+  .stack button:nth-child(1) { --stone: url('stones/stone_1.png');
+                               --stone-lit: url('stones/stone_1_lit.png'); }
+  .stack button:nth-child(2) { --stone: url('stones/stone_2.png');
+                               --stone-lit: url('stones/stone_2_lit.png'); }
+  .stack button:nth-child(3) { --stone: url('stones/stone_3.png');
+                               --stone-lit: url('stones/stone_3_lit.png'); }
+  .stack button:nth-child(4) { --stone: url('stones/stone_4.png');
+                               --stone-lit: url('stones/stone_4_lit.png'); }
+  .stack button:nth-child(5) { --stone: url('stones/stone_5.png');
+                               --stone-lit: url('stones/stone_5_lit.png'); }
+  .stack button:nth-child(6) { --stone: url('stones/stone_6.png');
+                               --stone-lit: url('stones/stone_6_lit.png'); }
+
+  /* hintBtn sits outside a .stack, so give it one directly */
+  #hintBtn { --stone: url('stones/stone_3.png');
+             --stone-lit: url('stones/stone_3_lit.png'); }
+
+  #again {
+    --stone: url('stones/leaf.png');
+    --stone-lit: url('stones/leaf_lit.png');
+    color: #f2ffe0; min-width: 172px; padding: 16px 32px;
+    text-shadow: 0 0 10px rgba(190,255,150,.8), 0 1px 2px rgba(0,0,0,.8);
+  }
+  #again:hover { filter: drop-shadow(0 3px 8px rgba(0,0,0,.5))
+                         drop-shadow(0 0 18px rgba(160,240,110,.6)); }
+
+  .stack { position: relative; gap: 2px; }
+
+  #start { display: flex; flex-direction: column; gap: 20px; }
+  #end   { display: flex; flex-direction: column; gap: 30px; }
+  #hud { display: none; }
+
+  #attempts { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .pip { width: 6px; height: 6px; border-radius: 50%;
+         background: rgba(255,255,255,.13); transition: .3s; }
+  .pip.on { background: #ffb45a; box-shadow: 0 0 9px rgba(255,180,90,.85); }
+
+  #message { font-size: 11.5px; color: #8b9db6; letter-spacing: .05em;
+             min-height: 32px; margin-bottom: 14px; line-height: 1.5; }
+
+  /* Fleur De Leah has long swashes above and below the letters, so it needs
+     more line-height than a normal face or the descenders crowd whatever
+     sits underneath. */
+  #endTitle { font-family: 'Fleur De Leah', cursive; font-size: 40px;
+              line-height: 1.35; margin: 0 0 14px; }
+  #endTitle.win  { color: #ffd79a; text-shadow: 0 0 30px rgba(255,180,80,.6); }
+  #endTitle.lose { color: #7f8ea6; }
+  #endWord { font-size: 11px; color: #6f8098; letter-spacing: .14em;
+             margin: 0; line-height: 1.6; }
+
+  /* ---- the letters, bottom centre, on their own ---- */
+  #wordWrap { position: fixed; bottom: 52px; left: 0; right: 0;
+              display: flex; justify-content: center; z-index: 5; }
+  #word { font-size: clamp(22px, 4.4vw, 34px); letter-spacing: .42em;
+          text-indent: .42em;
+          color: #ffe9c4; text-shadow: 0 0 26px rgba(255,170,70,.45);
+          min-height: 40px; }
+
+  @keyframes shakeX {
+    0%,100% { transform: translateX(0); }
+    25%     { transform: translateX(-7px); }
+    75%     { transform: translateX(7px); }
+  }
+  #word.shake { animation: shakeX .22s ease; }
+
+  @media (max-width: 640px) {
+    #side { left: 18px; max-width: 150px; }
+    #title { top: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="vignette"></div>
+
+<h1 id="title">Bloom</h1>
+
+<aside id="side">
+  <!-- start -->
+  <div id="start">
+    <div>
+      <div class="label">category</div>
+      <div class="stack" id="categories"></div>
+    </div>
+    <div class="stack" id="difficulties" style="display:none">
+      <div class="label">difficulty</div>
+      <button data-diff="easy">easy · 10</button>
+      <button data-diff="medium">medium · 6</button>
+      <button data-diff="hard">hard · 3</button>
+    </div>
+  </div>
+
+  <!-- in game -->
+  <div id="hud">
+    <div class="label">attempts</div>
+    <div id="attempts"></div>
+    <div id="message"></div>
+    <button id="hintBtn">hint</button>
+  </div>
+
+  <!-- end -->
+  <div id="end" style="display:none">
+    <div>
+      <div id="endTitle"></div>
+      <div id="endWord"></div>
+    </div>
+    <div class="stack"><button id="again">play again</button></div>
+  </div>
+
+  <span id="difficulty" data-value="medium" style="display:none"></span>
+</aside>
+
+<div id="wordWrap"><div id="word"></div></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader }    from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer }   from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass }       from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass }  from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+/* ============================================================
+   TWEAK BLOCK
+   ============================================================ */
+const LOOK = {
+  edgeGlow:       1.0,
+  filigree:       1.0,
+  tendrilGlow:    1.0,
+  sparks:         90,
+  bloomStrength:  0.85,
+  bloomThreshold: 0.58,
+  leafLight:      1.0,
+  throatSize:     0.30,
+  throatColor:    0x7a1247,
+  satin:          0.85,
+  waxy:           0.55,
+  veinDepth:      0.4,
+  bgDim:          0.5,        // background brightness. lower = moodier
+  ambientFromBg:  0x1a2a1e    // faint forest-green fill on the flower
+};
+
+const CORE = new THREE.Vector3(0, 0.05, 0);
+
+/* ---------------------------------------------------------- scene */
+const scene = new THREE.Scene();
+
+/* ---- background photo ----
+   A plain texture set as scene.background gets STRETCHED to the window.
+   fitBackground() fixes that by cropping it instead, the same way CSS
+   `background-size: cover` behaves. Called once on load and on resize.
+*/
+const bgTex = new THREE.TextureLoader().load('background.jpeg', (t) => {
+  t.colorSpace = THREE.SRGBColorSpace;
+  fitBackground();
+});
+scene.background = bgTex;
+scene.backgroundIntensity = LOOK.bgDim;   // dim it so the flower stays the star
+scene.fog = new THREE.FogExp2(0x0a1512, 0.035);
+
+function fitBackground() {
+  const img = bgTex.image;
+  if (!img) return;
+  const factor = (img.width / img.height) / (innerWidth / innerHeight);
+  bgTex.offset.x = factor > 1 ? (1 - 1 / factor) / 2 : 0;
+  bgTex.repeat.x = factor > 1 ? 1 / factor : 1;
+  bgTex.offset.y = factor > 1 ? 0 : (1 - factor) / 2;
+  bgTex.repeat.y = factor > 1 ? 1 : factor;
+  bgTex.needsUpdate = true;
+}
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(0, 0.35, 4.4);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.appendChild(renderer.domElement);
+
+// drag to orbit, scroll to zoom. Limits keep the flower framed nicely
+// and stop the camera dropping below the ground.
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.1, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.enablePan = false;
+controls.rotateSpeed = 0.55;
+controls.zoomSpeed = 0.6;
+controls.minDistance = 2.2;
+controls.maxDistance = 7.0;
+controls.minPolarAngle = 0.35;
+controls.maxPolarAngle = Math.PI * 0.58;
+
+/* ---------------------------------------------------------- lighting */
+// tinted to match the forest, so the flower doesn't look pasted on
+scene.add(new THREE.AmbientLight(LOOK.ambientFromBg, 0.7));
+
+const keyLight = new THREE.DirectionalLight(0xffd9b0, 0.9);
+keyLight.position.set(3, 4, 3);
+scene.add(keyLight);
+
+const leafLamp = new THREE.PointLight(0xb8ffc8, 6 * LOOK.leafLight, 6, 2);
+leafLamp.position.set(0.6, -1.6, 1.4);
+scene.add(leafLamp);
+
+const coreLight = new THREE.PointLight(0xffb347, 0, 6, 2);
+coreLight.position.copy(CORE);
+scene.add(coreLight);
+
+/* ---------------------------------------------------------- textures */
+function radialTexture(stops, size = 256) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(size/2,size/2,0, size/2,size/2,size/2);
+  stops.forEach(([p, col]) => grad.addColorStop(p, col));
+  g.fillStyle = grad;
+  g.fillRect(0,0,size,size);
+  return new THREE.CanvasTexture(c);
+}
+
+function filigreeTexture() {
+  const W = 256, H = 512;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, W, H);
+  g.lineCap = 'round';
+
+  const throat = g.createLinearGradient(0, H * 0.18, 0, H * 0.40);
+  throat.addColorStop(0, 'rgba(120,40,90,0)');
+  throat.addColorStop(1, 'rgba(255,170,80,0.55)');
+  g.fillStyle = throat;
+  g.fillRect(0, H * 0.18, W, H * 0.22);
+
+  g.strokeStyle = 'rgba(255,205,130,0.5)';
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(W/2, H * 0.20);
+  g.lineTo(W/2, H * 0.92);
+  g.stroke();
+
+  const drawVine = (dir) => {
+    for (let n = 0; n < 5; n++) {
+      const y0 = H * (0.26 + n * 0.14);
+      const reach = W * (0.30 - n * 0.035);
+      g.strokeStyle = `rgba(255,190,110,${0.5 - n * 0.06})`;
+      g.lineWidth = 2.0 - n * 0.22;
+      g.beginPath();
+      g.moveTo(W/2, y0);
+      g.bezierCurveTo(W/2 + dir*reach*0.4, y0 - H*0.05,
+                      W/2 + dir*reach,     y0 - H*0.02,
+                      W/2 + dir*reach*0.8, y0 + H*0.06);
+      g.stroke();
+      g.beginPath();
+      const cx = W/2 + dir*reach*0.8, cy = y0 + H*0.06;
+      for (let a = 0; a < Math.PI * 2.6; a += 0.15) {
+        const rr = 9 * (1 - a / (Math.PI * 3.2));
+        const px = cx + Math.cos(a) * rr * dir;
+        const py = cy + Math.sin(a) * rr;
+        a === 0 ? g.moveTo(px, py) : g.lineTo(px, py);
+      }
+      g.stroke();
+    }
+  };
+  drawVine(1);
+  drawVine(-1);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+function petalNormalMap(strength = 2.4) {
+  const W = 256, H = 512;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, W, H);
+  g.lineCap = 'round';
+
+  for (let i = 0; i < 30; i++) {
+    const t = (i + 0.5) / 30;
+    const xTip = t * W;
+    const xBase = W / 2 + (xTip - W / 2) * 0.10;
+    g.strokeStyle = `rgba(255,255,255,${0.18 + Math.random() * 0.22})`;
+    g.lineWidth = 0.8 + Math.random() * 1.8;
+    g.beginPath();
+    g.moveTo(xBase, H);
+    g.bezierCurveTo(xBase, H * 0.62,
+                    W / 2 + (xTip - W / 2) * 0.55, H * 0.30,
+                    xTip, 0);
+    g.stroke();
+  }
+
+  for (let i = 0; i < 14; i++) {
+    const y = Math.random() * H;
+    g.strokeStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.06})`;
+    g.lineWidth = 6 + Math.random() * 14;
+    g.beginPath();
+    g.moveTo(0, y);
+    g.bezierCurveTo(W * 0.3, y + 12, W * 0.7, y - 12, W, y);
+    g.stroke();
+  }
+
+  const img = g.getImageData(0, 0, W, H);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 22;
+    img.data[i] += n; img.data[i+1] += n; img.data[i+2] += n;
+  }
+  g.putImageData(img, 0, 0);
+
+  const src = g.getImageData(0, 0, W, H).data;
+  const out = g.createImageData(W, H);
+  const at = (x, y) => src[(((y + H) % H) * W + ((x + W) % W)) * 4];
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) / 255 * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) / 255 * strength;
+      const len = Math.hypot(-dx, -dy, 1);
+      const i = (y * W + x) * 4;
+      out.data[i    ] = ((-dx / len) * 0.5 + 0.5) * 255;
+      out.data[i + 1] = ((-dy / len) * 0.5 + 0.5) * 255;
+      out.data[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      out.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(out, 0, 0);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/* ---------------------------------------------------------- sparks */
+const sparkTex = radialTexture([
+  [0.0, 'rgba(255,245,220,1)'],
+  [0.3, 'rgba(255,205,140,0.6)'],
+  [1.0, 'rgba(255,180,110,0)']
+], 64);
+
+const sparkGeo = new THREE.BufferGeometry();
+const sPos  = new Float32Array(LOOK.sparks * 3);
+const sSeed = new Float32Array(LOOK.sparks * 3);
+for (let i = 0; i < LOOK.sparks; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = 0.08 + Math.random() * 0.45;
+  sPos[i*3    ] = Math.cos(a) * r;
+  sPos[i*3 + 1] = CORE.y + Math.random() * 1.1;
+  sPos[i*3 + 2] = Math.sin(a) * r;
+  sSeed[i*3    ] = Math.random() * 6.28;
+  sSeed[i*3 + 1] = 0.0012 + Math.random() * 0.0030;
+  sSeed[i*3 + 2] = Math.random() * 6.28;
+}
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+
+const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({
+  size: 0.035, map: sparkTex,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false, transparent: true, opacity: 0
+}));
+scene.add(sparks);
+
+/* ---------------------------------------------------------- glow pass */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(innerWidth, innerHeight),
+  LOOK.bloomStrength, 0.55, LOOK.bloomThreshold
+);
+composer.addPass(bloomPass);
+
+/* ---------------------------------------------------------- petal shader */
+const petalUniforms = {
+  uEdge:       { value: 0.0 },
+  uThroatSize: { value: LOOK.throatSize },
+  uThroatCol:  { value: new THREE.Color(LOOK.throatColor) }
+};
+
+function addPetalShader(material) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, petalUniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vPetalUv;`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+        vPetalUv = uv;`);
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vPetalUv;
+        uniform float uEdge;
+        uniform float uThroatSize;
+        uniform vec3  uThroatCol;
+        float hash21(vec2 p){
+          return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+        }
+        float throatMask(vec2 uv, float size){
+          float ax = abs(uv.x - 0.5) * 2.0;
+          float extent = size * (1.0 - 0.55 * ax);
+          return 1.0 - smoothstep(extent - 0.05, extent + 0.02, uv.y);
+        }`)
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        {
+          float m = throatMask(vPetalUv, uThroatSize);
+          float h = hash21(floor(vPetalUv * vec2(24.0, 60.0)));
+          vec3 tc = uThroatCol * (h > 0.74 ? 0.35 : 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, tc, m);
+        }`)
+      .replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        {
+          float m = throatMask(vPetalUv, uThroatSize);
+          totalEmissiveRadiance *= (1.0 - 0.75 * m);
+          float fres = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
+          totalEmissiveRadiance += uEdge * fres * (1.0 - 0.6 * m) * vec3(1.0, 0.62, 0.20);
+        }`);
+  };
+  material.needsUpdate = true;
+}
+
+/* ---------------------------------------------------------- load flower */
+let petals = null, stamens = null, tendrils = null;
+let petalMat = null, stamenMat = null, tendrilMat = null;
+
+new GLTFLoader().load('flower.glb', (gltf) => {
+  const flower = gltf.scene;
+  flower.position.y = -0.4;
+  scene.add(flower);
+
+  flower.traverse((obj) => {
+    if (!obj.isMesh) return;
+
+    if (obj.name.startsWith('Petals')) {
+      petals = obj;
+      petalMat = new THREE.MeshPhysicalMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        roughness: 0.42,
+        metalness: 0.0,
+        sheen: LOOK.satin,
+        sheenRoughness: 0.55,
+        sheenColor: new THREE.Color(0xffdca8),
+        clearcoat: LOOK.waxy,
+        clearcoatRoughness: 0.22,
+        normalMap: petalNormalMap(),
+        normalScale: new THREE.Vector2(LOOK.veinDepth, LOOK.veinDepth),
+        emissive: new THREE.Color(0xffa236),
+        emissiveMap: filigreeTexture(),
+        emissiveIntensity: 0.0
+      });
+      addPetalShader(petalMat);
+      obj.material = petalMat;
+    }
+
+    if (obj.name.startsWith('Tendrils')) {
+      tendrils = obj;
+      tendrilMat = new THREE.MeshStandardMaterial({
+        color: 0x2a1400,
+        emissive: new THREE.Color(0xffc258),
+        emissiveIntensity: 4.0,
+        roughness: 0.4
+      });
+      obj.material = tendrilMat;
+    }
+
+    if (obj.name.startsWith('Stamens')) {
+      stamens = obj;
+      stamenMat = new THREE.MeshStandardMaterial({
+        color: 0xfff0c0,
+        emissive: new THREE.Color(0xffc04d),
+        emissiveIntensity: 1.5,
+        roughness: 0.3
+      });
+      obj.material = stamenMat;
+    }
+
+    if (obj.name.startsWith('Stem') || obj.name.startsWith('Leaves')) {
+      obj.material = new THREE.MeshStandardMaterial({
+        color: 0x1d6b2e, roughness: 0.62, side: THREE.DoubleSide
+      });
+    }
+  });
+},
+undefined,
+(err) => { console.error('could not load flower.glb — is the local server running?', err); });
+
+/* ---------------------------------------------------------- bloom chain */
+function setBloom(mesh, p) {
+  const infl = mesh?.morphTargetInfluences;
+  if (!infl) return;
+  const n = infl.length;
+  infl.fill(0);
+  const seg = Math.min(Math.max(p, 0), 0.9999) * n;
+  const i = Math.floor(seg);
+  const t = seg - i;
+  if (i === 0) infl[0] = t;
+  else { infl[i-1] = 1 - t; infl[i] = t; }
+}
+
+/* ============================================================
+   THE PUBLIC API  —  this is what game.js talks to.
+   Keeping it to three small methods means the game logic never has
+   to know anything about 3D.
+   ============================================================ */
+let target = 0, shown = 0;
+let burst = 0, burstAim = 0;
+
+window.flower = {
+  setProgress(p) { target = Math.min(Math.max(p || 0, 0), 1); },
+  // aim, don't snap — burst swells toward this instead of jumping to it
+  celebrate()    { burstAim = 1; },
+  reset()        { target = 0; burst = 0; burstAim = 0; }
+};
+
+/* ---------------------------------------------------------- animate */
+const clock = new THREE.Clock();
+
+let elapsed = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  /* Only ONE clock read per frame. three.js's getElapsedTime() internally
+     calls getDelta() and consumes the timer, so calling both in the same
+     frame leaves the second one with almost nothing — the result is a
+     stuttering, jittery clock. We take the delta and accumulate our own. */
+  const dt = Math.min(clock.getDelta(), 0.05);   // ignore huge frame gaps
+  elapsed += dt;
+  const time = elapsed;
+
+  /* `shown` chases `target`. Using dt here rather than a fixed 0.05 makes
+     the motion identical at 30fps and 144fps — a fixed step stutters
+     whenever the frame rate wobbles, which reads as a glitch. */
+  const EASE = 0.55;                             // seconds to settle
+  shown += (target - shown) * (1 - Math.exp(-dt / EASE));
+
+  /* The celebration used to snap to full and decay, which flashed. Now it
+     swells in and releases, so the win reads as one continuous surge. */
+  burstAim *= Math.exp(-dt / 1.5);               // slowly let go
+  burst += (burstAim - burst) * (1 - Math.exp(-dt / 0.42));
+
+  setBloom(petals, shown);
+  setBloom(stamens, shown);
+  setBloom(tendrils, shown);
+
+  /* Gentle. A bigger pulse pushes brightness back and forth across the
+     bloom pass's threshold, and anything sitting near that line pops in
+     and out of the glow — which reads as flickering, not breathing. */
+  const pulse = 1 + 0.035 * Math.sin(time * 1.6) + 0.015 * Math.sin(time * 3.9);
+  const lift = shown + burst * 0.9;
+
+  petalUniforms.uEdge.value = LOOK.edgeGlow * (0.05 + 1.5 * lift) * pulse;
+  if (petalMat)   petalMat.emissiveIntensity   = LOOK.filigree * (0.1 + 2.6 * lift) * pulse;
+  if (tendrilMat) tendrilMat.emissiveIntensity = LOOK.tendrilGlow * (1.0 + 5.0 * lift) * pulse;
+  if (stamenMat)  stamenMat.emissiveIntensity  = (0.4 + 2.4 * lift) * pulse;
+
+  coreLight.intensity = (0.1 + 3.0 * lift) * pulse;
+
+  sparks.material.opacity = 0.1 + 0.85 * Math.min(lift, 1.4);
+  const sp = sparkGeo.attributes.position.array;
+  const rise = (1 + burst * 2.4) * (dt * 60);    // dt-scaled, so no stutter
+  for (let i = 0; i < LOOK.sparks; i++) {
+    sp[i*3 + 1] += sSeed[i*3 + 1] * rise;
+    sp[i*3    ] += Math.sin(time * 0.8 + sSeed[i*3]) * 0.0004;
+    sp[i*3 + 2] += Math.cos(time * 0.7 + sSeed[i*3 + 2]) * 0.0004;
+    if (sp[i*3 + 1] > CORE.y + 1.5) sp[i*3 + 1] = CORE.y - 0.1;
+  }
+  sparkGeo.attributes.position.needsUpdate = true;
+
+  bloomPass.strength = LOOK.bloomStrength * (0.5 + 0.7 * lift);
+
+  controls.update();
+  composer.render();
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  fitBackground();
+});
+</script>
+
+<!-- your game logic, loaded after the flower API exists -->
+<script type="module" src="game.js"></script>
+
+<!-- Embed mode (?embed in the URL): used when Bloom is shown live inside a
+     frame on a portfolio page. No game UI: the flower just keeps opening,
+     bursting and closing again on its own, so people can see it in action. -->
+<script type="module">
+  if (new URLSearchParams(location.search).has('embed')) {
+    const hide = document.createElement('style');
+    hide.textContent = '#title, #side, #wordWrap { display: none !important; }';
+    document.head.append(hide);
+
+    const OPEN_SECONDS = 6;   // bud → fully open
+    const HOLD_SECONDS = 2.5; // enjoy the bloom
+    const REST_SECONDS = 1.5; // closed again, before the next round
+    let start = performance.now();
+    let celebrated = false;
+
+    function loop(now) {
+      const t = (now - start) / 1000;
+      if (t < OPEN_SECONDS) {
+        window.flower?.setProgress(t / OPEN_SECONDS);
+      } else if (t < OPEN_SECONDS + HOLD_SECONDS) {
+        if (!celebrated) { window.flower?.celebrate(); celebrated = true; }
+      } else if (t < OPEN_SECONDS + HOLD_SECONDS + REST_SECONDS) {
+        window.flower?.setProgress(0); // eases closed
+      } else {
+        start = now; celebrated = false;
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+</script>
+
+</body>
+</html>

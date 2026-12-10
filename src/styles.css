@@ -371,6 +371,7 @@ html.lens-active * {
   top: 0;
   height: 100vh;
   overflow: hidden;
+  overflow: clip; /* never scrollable: live previews can't knock the hall out of place */
   background: var(--ink);
 }
 
@@ -465,15 +466,106 @@ html.lens-active * {
   transform: scale(calc(0.94 + var(--focus) * 0.06));
 }
 
+/* ── The workbench list (projects still being built) ── */
+.workbench {
+  display: block;               /* not the frame + label layout */
+  width: min(40rem, 70vw);
+  font-family: var(--font-terminal);
+  color: var(--paper);
+}
+.workbench__prompt { margin: 0 0 12px; font-size: 1.5rem; }
+.workbench__list { list-style: none; margin: 0; padding: 0; }
+.workbench__list li {
+  padding: 10px 0 10px 18px;
+  border-left: 3px solid var(--accent);   /* the project's color, as a thin bar */
+  margin-bottom: 10px;
+}
+.workbench__name { margin: 0; font-size: 1.75rem; line-height: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.workbench__status {
+  font: 700 0.7rem var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 5px 8px;
+  border: 1px solid currentColor;        /* square tag, no rounding */
+  opacity: 0.75;
+}
+.workbench__blurb { margin: 6px 0 0; font: 0.95rem/1.5 var(--font-ui); color: rgba(var(--paper-rgb), 0.85); }
+.workbench__medium { margin: 4px 0 0; font: italic 0.85rem var(--font-ui); color: rgba(var(--paper-rgb), 0.55); }
+.workbench__links { display: flex; gap: 16px; margin: 8px 0 0; }
+.workbench__links a {
+  color: var(--paper);
+  font: 700 0.75rem var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  border-bottom: 1.5px solid currentColor;
+}
+.workbench__more {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 12px 18px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 0.8rem var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: opacity 0.2s;
+}
+.workbench__more:hover,
+.workbench__more:focus-visible { opacity: 0.8; }
+
 .piece__frame {
   position: relative;
   width: clamp(280px, 30vw, 460px);
   aspect-ratio: 4 / 5;
-  padding: 14px;
-  background: var(--frame);
-  border: 1px solid rgba(var(--paper-rgb), 0.12);
-  box-shadow: 0 30px 80px -30px var(--frame-shadow);
+  /* No frame, border, padding or shadow: the work sits straight on the wall. */
 }
+
+/* A live project inside the frame (an <iframe>). The page inside can't be
+   clicked directly; the whole frame is a link that opens it for real. */
+.piece__frame--live { display: block; color: inherit; text-decoration: none; }
+/* overflow: clip (not hidden) = can't be scrolled at all, even when the page
+   inside the frame tries to scroll things into view (e.g. by focusing an input). */
+.piece__live-box { width: 100%; height: 100%; overflow: hidden; overflow: clip; }
+.piece__live {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #050505;
+  pointer-events: none;
+}
+.piece__try {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  padding: 8px 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 0.75rem var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.25s, transform 0.25s;
+}
+.piece__frame--live:hover .piece__try,
+.piece__frame--live:focus-visible .piece__try { opacity: 1; transform: none; }
+
+/* Slideshow: the pictures sit on top of each other and crossfade. */
+.piece__slides { position: relative; width: 100%; height: 100%; overflow: hidden; background: #111; }
+.piece__slides img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.04);                         /* a slow, gentle push-in while shown */
+  transition: opacity 1.2s ease, transform 4.5s ease-out;
+}
+.piece__slides img.is-shown { opacity: 1; transform: scale(1); }
 
 /* Placeholder art: a big letter on the accent color, until real screenshots. */
 .piece__art {
@@ -528,7 +620,7 @@ html.lens-active * {
   .gallery__room { position: relative; height: auto; overflow: visible; padding: 0 0 120px; }
   .gallery__nav { position: sticky; top: 0; margin: 0 0 40px; justify-content: flex-start; overflow-x: auto; }
   .gallery__track { flex-direction: column; width: auto; padding: 0 20px; gap: 72px; }
-  .gallery__welcome, .gallery__end { width: auto; }
+  .gallery__welcome, .gallery__end, .workbench { width: auto; }
   .piece { flex-direction: column; align-items: stretch; opacity: 1; transform: none; }
   .piece__frame { width: 100%; }
   .piece__label { width: auto; }

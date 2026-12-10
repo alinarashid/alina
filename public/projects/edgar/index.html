@@ -1,0 +1,130 @@
+<!doctype html>
+<!--
+  EDGAR MCP: a terminal replay for the portfolio gallery frame.
+  It replays a real session with the edgar-mcp server (results captured
+  Dec 2026): a full-text search, then the "American" moment where it refuses
+  to guess between 68 companies and asks which one you meant.
+  Edit SCRIPT below to change what it plays.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>edgar-mcp replay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0a; overflow: hidden; }
+  body {
+    color: #e9efe0;
+    font: 400 clamp(12px, 4.4vw, 21px)/1.22 'VT323', ui-monospace, Menlo, monospace;
+    padding: 6vw 5.5vw;
+    box-sizing: border-box;
+  }
+  .bar { display: flex; gap: 1.6vw; margin-bottom: 4vw; opacity: 0.5; }
+  .bar i { width: 2.6vw; height: 2.6vw; border-radius: 50%; background: #e9efe0; display: block; }
+  .bar span { margin-left: auto; font-size: 0.85em; letter-spacing: 0.05em; }
+  #screen { white-space: pre-wrap; word-break: break-word; }
+  .you   { color: #fff; }
+  .you b { color: #c6f36b; font-weight: 400; }      /* the prompt arrow */
+  .tool  { color: #8a9180; }                         /* tool calls, dimmer */
+  .tool b { color: #7aa7ff; font-weight: 400; }
+  .ok    { color: #c6f36b; }
+  .warn  { color: #ffb347; }
+  .row   { color: #cfd6c4; }
+  .row em { color: #8a9180; font-style: normal; }
+  .claude { color: #f2d6ff; }
+  .cursor { display: inline-block; width: 0.55em; height: 1em; vertical-align: -0.15em; background: #c6f36b; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="bar"><i></i><i></i><i></i><span>edgar-mcp</span></div>
+<div id="screen"></div>
+
+<script>
+  // Each step: type = typed character by character, print = appears at once.
+  // "cls" = CSS class for the color. Results are real (captured Dec 2026).
+  const SCRIPT = [
+    { type: 'Which companies mentioned "agentic AI" in a 10-K this year?', cls: 'you', prompt: true },
+    { print: '⚙ search_filings  "agentic AI" · 10-K', cls: 'tool', wait: 500 },
+    { print: '✓ 319 filings match', cls: 'ok', wait: 700 },
+    { print: '  2026-06-24  C3.ai, Inc.  <em>AI</em>', cls: 'row', wait: 160 },
+    { print: '  2026-05-28  Global AI, Inc.  <em>GLAI</em>', cls: 'row', wait: 160 },
+    { print: '  2026-02-19  Rimini Street  <em>RMNI</em>', cls: 'row', wait: 160 },
+    { gap: 1 },
+    { type: "Show me American's quarterly reports.", cls: 'you', prompt: true, wait: 1400 },
+    { print: '⚙ list_company_filings  "American" · 10-Q', cls: 'tool', wait: 500 },
+    { print: '⚠ "American" matches 68 companies.', cls: 'warn', wait: 700 },
+    { print: '  Not guessing: a wrong company looks right.', cls: 'warn', wait: 300 },
+    { print: '  AXP · AMT · AEP · AIG · AWK …', cls: 'row', wait: 400 },
+    { print: 'claude: Which "American" did you mean?', cls: 'claude', wait: 900 },
+    { gap: 1 },
+    { type: 'American Airlines.', cls: 'you', prompt: true, wait: 900 },
+    { print: '⚙ list_company_filings  "AAL" · 10-Q', cls: 'tool', wait: 500 },
+    { print: '✓ American Airlines Group Inc.', cls: 'ok', wait: 600 },
+    { print: '  2026-10-22  10-Q  <em>Q3 2026</em>', cls: 'row', wait: 160 },
+    { print: '  2026-07-23  10-Q  <em>Q2 2026</em>', cls: 'row', wait: 160 },
+    { print: '  2026-04-23  10-Q  <em>Q1 2026</em>', cls: 'row', wait: 160 },
+  ];
+
+  const TYPE_SPEED = 38;   // ms per character
+  const LOOP_PAUSE = 4500; // ms to admire the end before starting over
+
+  const screen = document.getElementById('screen');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function line(cls) {
+    const el = document.createElement('div');
+    el.className = cls || '';
+    screen.append(el);
+    return el;
+  }
+
+  // Like a real terminal: when the screen is full, old lines scroll off the top.
+  function keepInView() {
+    const room = innerHeight - screen.getBoundingClientRect().top - 12;
+    while (screen.scrollHeight > room && screen.firstChild) screen.firstChild.remove();
+  }
+
+  async function play() {
+    screen.innerHTML = '';
+    const cursor = document.createElement('span');
+    cursor.className = 'cursor';
+
+    for (const step of SCRIPT) {
+      if (!reduced) await sleep(step.wait || 0);
+      if (step.gap) { line().innerHTML = '&nbsp;'; continue; }
+
+      if (step.type) {
+        const el = line(step.cls);
+        el.innerHTML = '<b>›</b> ';
+        const text = document.createTextNode('');
+        el.append(text, cursor);
+        for (const ch of step.type) {
+          text.data += ch;
+          keepInView();
+          if (!reduced) await sleep(TYPE_SPEED);
+        }
+        if (!reduced) await sleep(350); // "press enter"
+        cursor.remove();
+      } else {
+        line(step.cls).innerHTML = step.print;
+      }
+      keepInView();
+    }
+
+    const end = line('you');
+    end.innerHTML = '<b>›</b> ';
+    end.append(cursor);
+    keepInView();
+    if (reduced) return; // show the finished session, no loop
+    await sleep(LOOP_PAUSE);
+    play();
+  }
+
+  play();
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+  Terminal replay player for the portfolio gallery frames.
+  Plays a real recorded session (an asciicast file) in a terminal emulator.
+  Usage: /projects/vendor/asciinema/replay.html?cast=/projects/toasty/session.cast
+  Player: asciinema-player (Apache-2.0), files in this folder.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Terminal replay</title>
+<link rel="stylesheet" href="asciinema-player.css" />
+<style>
+  html, body { margin: 0; height: 100%; background: #121314; overflow: hidden; }
+  #player { width: 100%; height: 100%; }
+  /* Blend the player into the frame: no border, same black everywhere. */
+  .ap-wrapper, .ap-player { background: #121314 !important; }
+  .ap-player { border-radius: 0 !important; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script src="asciinema-player.min.js"></script>
+<script>
+  const cast = new URLSearchParams(location.search).get('cast');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  AsciinemaPlayer.create(cast, document.getElementById('player'), {
+    autoPlay: !reduced,
+    loop: true,
+    controls: false,
+    fit: 'both',            // fill the frame, whatever its size
+    idleTimeLimit: 1.5,     // trim long pauses so it stays lively
+    speed: 1.15,
+    theme: 'asciinema',
+  });
+</script>
+</body>
+</html>
