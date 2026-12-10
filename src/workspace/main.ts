@@ -52,6 +52,7 @@ async function start() {
       document.fonts.load('66px VT323'),               // 404 sticker
       document.fonts.load('800 30px "Inter Tight"'),   // DOING MY BEST
       document.fonts.load('84px "Bagel Fat One"'),     // aquarius baby
+      document.fonts.load('84px Pacifico'),            // Sweetie patch
     ]),
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ])
@@ -104,6 +105,10 @@ async function start() {
   const keyLight = new THREE.DirectionalLight('#ffe6f3', 0.55)
   keyLight.position.set(-8, 10, 14)
   scene.add(keyLight)
+  // and a dimmer pink fill from the right, so the right side's stickers show
+  const fillLight = new THREE.DirectionalLight('#ffd9ec', 0.35)
+  fillLight.position.set(12, 6, 2)
+  scene.add(fillLight)
 
   // ── Looking around (drag / pinch / scroll) ──────────────────
   const controls = new OrbitControls(camera, renderer.domElement)

@@ -233,6 +233,28 @@ export function buildTV(room: Size) {
     { art: STICKERS.bowCat, width: 1.25, position: v(onLeft, -0.62, 0.95), side: 'left', tilt: 0.12 },
     // Right side (drag the TV around to see it)
     { art: STICKERS.aquariusBaby, width: 2.0, position: v(onRight, 2.6, 0.0), side: 'right', tilt: -0.08 },
+
+    // ── Batch 2, sprinkled here and there ──
+    // Front bezel and panel
+    { art: STICKERS.pixelCat, width: 0.72, position: v(W / 2 + 0.12, H + 0.12, onFront + 0.002), side: 'front', tilt: 0.14 },
+    { art: STICKERS.evilEye, width: 0.52, position: v(-W / 2 - 0.22, 1.75, onFront), side: 'front', tilt: 0 },
+    { art: STICKERS.cherryHeart, width: 0.72, position: v(-W / 2 - 0.12, 0.12, onFront + 0.002), side: 'front', tilt: -0.2 },
+    { art: STICKERS.denimStar, width: 0.56, position: v(W / 2 + 0.22, 2.45, onFront), side: 'front', tilt: 0.18 },
+    { art: STICKERS.daisyPatch, width: 0.52, position: v(W / 2 + 0.22, 1.45, onFront), side: 'front', tilt: 0 },
+    { art: STICKERS.clover, width: 0.5, position: v(-1.95, -0.42, onFront), side: 'front', tilt: -0.25 },
+    { art: STICKERS.beNice, width: 0.5, position: v(0.15, -1.0, onFront), side: 'front', tilt: 0.12 },
+    { art: STICKERS.orangeSlice, width: 0.44, position: v(2.2, -1.05, onFront), side: 'front', tilt: 0 },
+    // Left side, around the neon
+    { art: STICKERS.womenInTech, width: 1.35, position: v(onLeft, 3.2, -1.35), side: 'left', tilt: 0.06 },
+    { art: STICKERS.gemCD, width: 1.1, position: v(onLeft, 1.75, -1.45), side: 'left', tilt: 0 },
+    { art: STICKERS.sweetie, width: 1.1, position: v(onLeft, -0.55, -1.45), side: 'left', tilt: 0.1 },
+    { art: STICKERS.bubbleStar, width: 0.85, position: v(onLeft, -0.45, -0.5), side: 'left', tilt: -0.2 },
+    // Right side
+    { art: STICKERS.butterflyPatch, width: 1.55, position: v(onRight, 0.9, -1.1), side: 'right', tilt: 0.12 },
+    { art: STICKERS.cowgirlHat, width: 1.5, position: v(onRight, 0.75, 1.0), side: 'right', tilt: -0.1 },
+    { art: STICKERS.beadedStar, width: 1.0, position: v(onRight, 3.35, 1.35), side: 'right', tilt: 0.2 },
+    { art: STICKERS.denimFlower, width: 0.95, position: v(onRight, 3.35, -1.5), side: 'right', tilt: 0 },
+    { art: STICKERS.bubbleStar, width: 0.75, position: v(onRight, -0.55, 0.0), side: 'right', tilt: 0.3 },
   ]))
 
   // ── The screen glass ────────────────────────────────────────
