@@ -54,6 +54,9 @@ function starPoints(cy: number, cz: number, outer: number, inner: number): [numb
   return points
 }
 
+export const LED_ON = '#8dffa8'
+export const LED_OFF = '#2f3a31'
+
 export function buildTV(room: Size) {
   const tv = new THREE.Group()
   const { width: W, height: H, depth: D } = room
@@ -122,13 +125,14 @@ export function buildTV(room: Size) {
   tv.add(slot2)
 
   // Three green power lights
-  const ledMaterial = new THREE.MeshBasicMaterial({ color: '#8dffa8', toneMapped: false })
+  const ledMaterial = new THREE.MeshBasicMaterial({ color: LED_OFF, toneMapped: false }) // off until the TV is on
   for (let i = 0; i < 3; i++) {
     const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), ledMaterial)
     led.position.set(-1.9 + i * 0.2, -1.12, face)
     tv.add(led)
   }
   const ledGlow = new THREE.PointLight('#8dffa8', 0.6, 1.5, 2)
+  ledGlow.visible = false
   ledGlow.position.set(-1.7, -1.12, face + 0.3)
   tv.add(ledGlow)
 
@@ -139,15 +143,19 @@ export function buildTV(room: Size) {
     tv.add(button)
   }
 
-  // The red knob
+  // The red power button. It sits in a group so it can be pushed in
+  // (main.ts moves powerButton.position.z) and clicked (userData.power).
+  const powerButton = new THREE.Group()
+  powerButton.userData.power = true
+  tv.add(powerButton)
   const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.14, 32), new THREE.MeshStandardMaterial({ color: '#a8352c', roughness: 0.4 }))
   knob.rotation.x = Math.PI / 2
   knob.position.set(1.62, -0.72, face + 0.06)
   knob.castShadow = true
-  tv.add(knob)
+  powerButton.add(knob)
   const knobMark = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.02), new THREE.MeshStandardMaterial({ color: '#f3e3d0' }))
   knobMark.position.set(1.62, -0.63, face + 0.14)
-  tv.add(knobMark)
+  powerButton.add(knobMark)
 
   // Speaker grille: rows of little holes
   const grille = document.createElement('canvas')
@@ -227,5 +235,61 @@ export function buildTV(room: Size) {
     { art: STICKERS.aquariusBaby, width: 2.0, position: v(onRight, 2.6, 0.0), side: 'right', tilt: -0.08 },
   ]))
 
-  return { tv, bottom, front }
+  // ── The screen glass ────────────────────────────────────────
+  // One flat sheet across the screen opening. A shader draws it:
+  //   uPower 0 → switched off: dark grey-green glass with a glare streak
+  //   uStatic 1 → snowy static, scanlines and a rolling band
+  //   uReveal 0→1 → the glass fades away and the room shows through
+  // After it's on, only a faint glare stays (uGlare), so it still reads as a screen.
+  const screenMaterial = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uStatic: { value: 0 },
+      uReveal: { value: 0 },
+      uGlare: { value: 1 },
+      uAspect: { value: W / H },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: `
+      uniform float uTime, uStatic, uReveal, uGlare, uAspect;
+      varying vec2 vUv;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main() {
+        vec2 c = vUv - 0.5;
+        c.x *= uAspect;
+        float edge = length(c * vec2(0.8, 1.0));          // 0 in the middle, bigger at the corners
+        // Switched-off glass: dark grey-green, a touch lighter in the middle
+        vec3 glass = mix(vec3(0.16, 0.19, 0.18), vec3(0.04, 0.05, 0.05), smoothstep(0.1, 0.95, edge));
+        // Glare: a big soft diagonal streak + a thin one, and a bright top-left corner
+        float d = vUv.x * 0.9 + vUv.y;                       // diagonal coordinate
+        float glare = smoothstep(0.16, 0.0, abs(d - 1.45)) * 0.32 + smoothstep(0.035, 0.0, abs(d - 1.2)) * 0.22;
+        glare += smoothstep(0.55, 0.0, length(vUv - vec2(0.12, 0.9))) * 0.22;
+        // Static: blocky snow that changes every frame, scanlines, a rolling band
+        vec2 cell = floor(vUv * vec2(260.0, 170.0));
+        float snow = hash(cell + floor(uTime * 30.0) * 17.0);
+        float scan = 0.82 + 0.18 * sin(vUv.y * 600.0);
+        float band = smoothstep(0.12, 0.0, abs(fract(vUv.y - uTime * 0.6) - 0.5)) * 0.35;
+        vec3 noise = vec3(snow * scan + band) * vec3(0.92, 0.97, 1.0);
+        vec3 color = mix(glass, noise, uStatic);
+        // Reveal: the glass fades to see-through, glare fades to a hint
+        float alpha = 1.0 - uReveal;
+        float glareLeft = mix(1.0, 0.35, uReveal) * uGlare;
+        color += vec3(glare) * glareLeft;
+        alpha = max(alpha, glare * glareLeft);
+        gl_FragColor = vec4(color, alpha);
+      }
+    `,
+  })
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(W, H), screenMaterial)
+  screen.position.set(0, H / 2, D / 2 + LIP - 0.02)
+  screen.renderOrder = 10 // drawn after the room so it sits on top
+  tv.add(screen)
+
+  return { tv, bottom, front, powerButton, screenMaterial, ledMaterial, ledGlow }
 }

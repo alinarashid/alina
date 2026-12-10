@@ -8,6 +8,8 @@
 //   • click it: the camera flies over and a little card opens
 //   • Esc, the × or "Back to the room" flies back out
 //   • the lamp, the candle and the fairy lights switch on and off
+//   • the page opens on the whole TV, switched off. Press the red button:
+//     static, then the room appears on the screen
 //
 // The room itself is built in room.ts; the card texts are in items.ts.
 // ─────────────────────────────────────────────────────────────
@@ -15,7 +17,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { buildRoom, ROOM, ROOM_CENTER_X } from './room'
-import { buildTV } from './tv'
+import { buildTV, LED_ON, LED_OFF } from './tv'
 import { items } from './items'
 import './workspace.css'
 
@@ -30,7 +32,7 @@ const HOME_VIEW = {
 
 // Zoomed all the way out: in front of the TV, seeing the whole thing.
 const OUTSIDE_VIEW = {
-  position: new THREE.Vector3(-0.9, 2.4, 7.3), // front-left: straight into the desk corner, neon side showing
+  position: new THREE.Vector3(-2.9, 3.2, 11.3), // front-left: straight into the desk corner, neon side showing
   target: new THREE.Vector3(2.55, 1.05, 0.3),
 }
 
@@ -76,7 +78,7 @@ async function start() {
     return THREE.MathUtils.clamp(tall, 42, 78)
   }
   const camera = new THREE.PerspectiveCamera(fovFor(window.innerWidth / window.innerHeight), window.innerWidth / window.innerHeight, 0.05, 50)
-  camera.position.copy(HOME_VIEW.position)
+  camera.position.copy(OUTSIDE_VIEW.position) // start looking at the TV (it's off)
 
   // ── Lights: it's night. A dim lilac fill, the rest comes from the room
   // itself (fairy lights, mushroom lamp, candle, screens: see room.ts).
@@ -87,7 +89,7 @@ async function start() {
   scene.add(room.root)
 
   // ── The TV the room lives in, sitting on a surface ──────────
-  const { tv, bottom } = buildTV(ROOM)
+  const { tv, bottom, powerButton, screenMaterial, ledMaterial, ledGlow } = buildTV(ROOM)
   tv.position.x = ROOM_CENTER_X // the screen lines up with the room's open front
   scene.add(tv)
   const surface = new THREE.Mesh(
@@ -105,7 +107,7 @@ async function start() {
 
   // ── Looking around (drag / pinch / scroll) ──────────────────
   const controls = new OrbitControls(camera, renderer.domElement)
-  controls.target.copy(HOME_VIEW.target)
+  controls.target.copy(OUTSIDE_VIEW.target)
   controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.enablePan = false
@@ -118,8 +120,9 @@ async function start() {
     controls.minPolarAngle = limits ? limits.minPolar : 0
     controls.maxPolarAngle = limits ? limits.maxPolar : Math.PI
   }
-  let where: 'inside' | 'outside' = 'inside'
-  applyLimits(INSIDE_LIMITS)
+  let where: 'inside' | 'outside' = 'outside'
+  document.body.classList.add('outside', 'tv-off')
+  applyLimits(OUTSIDE_LIMITS)
   controls.update()
 
   // ── Flying the camera to an object and back ─────────────────
@@ -210,6 +213,58 @@ async function start() {
     room.fairyBulbs.color.set(fairyOn ? '#ffbf5a' : '#8a8478')
   }
 
+  // ── The TV's power button ───────────────────────────────────
+  // off → (press) → static → room. Press again (from outside) to switch off.
+  type Power = 'off' | 'static' | 'revealing' | 'on'
+  let power: Power = 'off'
+  let powerT = 0        // seconds since the current step started
+  let pressT = 1        // button push animation, 0→1
+  const buttonRestZ = powerButton.position.z
+  const STATIC_SECONDS = reducedMotion ? 0 : 1.1
+  const REVEAL_SECONDS = reducedMotion ? 0.2 : 0.7
+
+  function pressPower() {
+    pressT = 0
+    if (power === 'off') {
+      power = 'static'
+      powerT = 0
+      setLeds(true)
+    } else if (power === 'on' && where === 'outside') {
+      power = 'off'
+      screenMaterial.uniforms.uReveal.value = 0
+      screenMaterial.uniforms.uStatic.value = 0
+      setLeds(false)
+      document.body.classList.add('tv-off')
+    }
+  }
+  function setLeds(on: boolean) {
+    ledMaterial.color.set(on ? LED_ON : LED_OFF)
+    ledGlow.visible = on
+  }
+  // Runs every frame: moves the button and steps through static → room.
+  function updatePower(dt: number) {
+    dt = Math.min(dt, 1 / 20) // a slow frame shouldn't skip the static
+    pressT = Math.min(1, pressT + dt / 0.28)
+    powerButton.position.z = buttonRestZ - Math.sin(pressT * Math.PI) * 0.09 // in and back out
+    powerT += dt
+    const u = screenMaterial.uniforms
+    if (power === 'static') {
+      u.uStatic.value = 1
+      if (powerT >= STATIC_SECONDS) { power = 'revealing'; powerT = 0 }
+    } else if (power === 'revealing') {
+      const k = Math.min(1, powerT / REVEAL_SECONDS)
+      u.uReveal.value = k
+      u.uStatic.value = 1 - k
+      if (k >= 1) {
+        power = 'on'
+        document.body.classList.remove('tv-off')
+      }
+    }
+    // Once on: keep the faint glare when looking at the TV, hide it inside the room.
+    const glareGoal = where === 'outside' ? 1 : 0
+    u.uGlare.value += (glareGoal - u.uGlare.value) * Math.min(1, dt * 4)
+  }
+
   // ── Hover and click (raycasting: "which object is under the mouse?") ──
   const raycaster = new THREE.Raycaster()
   const pointer = new THREE.Vector2()
@@ -252,9 +307,26 @@ async function start() {
     return hit ? clickableOf(hit.object) : null
   }
 
+  function overPowerButton(clientX: number, clientY: number) {
+    if (where !== 'outside') return false
+    pointer.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1)
+    raycaster.setFromCamera(pointer, camera)
+    return raycaster.intersectObject(powerButton, true).length > 0
+  }
+
   window.addEventListener('pointermove', (event) => {
     if (openKey) return
-    const group = pick(event.clientX, event.clientY)
+    if (overPowerButton(event.clientX, event.clientY)) {
+      if (hovered) setGlow(hovered, false)
+      hovered = null
+      document.body.style.cursor = 'pointer'
+      tooltip.hidden = false
+      tooltip.textContent = power === 'off' ? 'turn it on' : 'turn it off'
+      tooltip.style.transform = `translate(${event.clientX + 16}px, ${event.clientY + 16}px)`
+      return
+    }
+    // While the TV is off, the room behind the glass isn't clickable.
+    const group = power === 'on' ? pick(event.clientX, event.clientY) : null
     if (group !== hovered) {
       if (hovered) setGlow(hovered, false)
       if (group) setGlow(group, true)
@@ -275,6 +347,8 @@ async function start() {
     if (!downAt || Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > 6) return
     downAt = null
     if (openKey) return
+    if (overPowerButton(event.clientX, event.clientY)) { pressPower(); return }
+    if (power !== 'on') return
     const group = pick(event.clientX, event.clientY)
     if (!group) return
     const key = group.userData.item as string
@@ -316,11 +390,13 @@ async function start() {
       // Zoomed far enough? Switch between the room and the whole-TV view.
       const distance = controls.getDistance()
       if (where === 'inside' && distance > GO_OUTSIDE_AT) goOutside()
-      else if (where === 'outside' && distance < GO_INSIDE_AT) goInside()
+      else if (where === 'outside' && distance < GO_INSIDE_AT && power === 'on') goInside()
     }
     controls.update()
 
     room.screenMaterial.uniforms.uTime.value = time
+    screenMaterial.uniforms.uTime.value = time
+    updatePower(dt)
     // The cart clock: the visitor's real time, colon blinking once a second.
     const now = new Date()
     const colonOn = reducedMotion || now.getMilliseconds() < 500

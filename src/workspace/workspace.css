@@ -44,6 +44,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141217; col
 .hint--outside { display: none; }
 .outside .hint--inside { display: none; }
 .outside .hint--outside { display: inline; }
+/* TV switched off: only the "press the button" hint */
+.hint--off { display: none; }
+.tv-off .hint--outside, .tv-off .hint--inside { display: none; }
+.tv-off .hint--off { display: inline; }
 
 /* The label that follows the cursor over an object */
 #tooltip {
