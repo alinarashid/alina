@@ -50,10 +50,15 @@ export const items: Record<string, Item> = {
     title: 'My people',
     text: 'Placeholder: the polaroids on my wall. Your real photos can go in here.',
   },
-  notes: {
-    hint: 'the sticky notes',
-    title: 'Notes to self',
-    text: 'Placeholder: what’s really written on your lilac sticky notes.',
+  board: {
+    hint: 'the cork board',
+    title: 'Pinned up',
+    text: 'Placeholder: notes, tickets and little reminders pinned to my board. Swap these for your own.',
+  },
+  blinds: {
+    hint: 'the blinds',
+    title: 'Night view',
+    text: 'Click the blinds to pull them up or let them down.',
   },
   cart: {
     hint: 'the little cart',

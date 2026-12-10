@@ -217,6 +217,7 @@ async function start() {
     fairyOn = !fairyOn
     room.fairyLights.forEach((light) => (light.visible = fairyOn))
     room.fairyBulbs.color.set(fairyOn ? '#ffbf5a' : '#8a8478')
+    room.fairySparkles.visible = fairyOn
   }
 
   // ── The TV's power button ───────────────────────────────────
@@ -368,6 +369,7 @@ async function start() {
     if (key === 'candle') toggleCandle()
     if (key === 'lights') toggleFairy()
     if (key === 'desklamp') toggleDeskLamp()
+    if (key === 'blinds') room.toggleBlinds()
     if (hovered) setGlow(hovered, false)
     hovered = null
     tooltip.hidden = true
@@ -409,7 +411,7 @@ async function start() {
 
     room.screenMaterial.uniforms.uTime.value = time
     screenMaterial.uniforms.uTime.value = time
-    if (!reducedMotion) room.tick(time)
+    room.tick(time, reducedMotion)
     updatePower(dt)
     // The cart clock: the visitor's real time, colon blinking once a second.
     const now = new Date()

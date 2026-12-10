@@ -4,7 +4,7 @@
 // (boxes, cylinders, spheres): no 3D model files. Toy-like on purpose.
 //
 // Layout (seen from the doorway, like the photo):
-//   back wall:   lilac sticky notes, a 3×3 polaroid grid, the white desk
+//   back wall:   a cork board, a 3×3 polaroid grid, the white desk
 //                (monitor, laptop, keyboard, mushroom lamp, candle, books,
 //                pen cup, Pringles…), the green rolling cart, the chair
 //   right wall:  the window with white blinds, fairy lights along the top
@@ -29,9 +29,8 @@ export const COLORS = {
   cork: '#b08a63',
   sage: '#9db39a',        // the lamp base and the cart
   cartGreen: '#8e9c78',
-  lilac: '#c9a6e8',       // sticky notes
+  lilac: '#c9a6e8',
   pink: '#e86a9a',
-  pringles: '#d63a2f',
   olive: '#5c6b46',       // the comforter
   blanket: '#f3e4e6',
   warmLight: '#ffc46b',   // fairy lights, lamp, candle
@@ -110,7 +109,9 @@ export type Room = {
   setClock: (time: Date, colonOn: boolean) => void
   deskLampLight: THREE.PointLight
   deskLampGlow: THREE.MeshBasicMaterial
-  tick: (time: number) => void // little animations: tea steam, spinning record
+  fairySparkles: THREE.Group
+  toggleBlinds: () => void
+  tick: (time: number, still: boolean) => void // little animations: tea steam, spinning record, sparkles, blinds
   // Where the camera goes to look at each item.
   views: Record<string, { position: THREE.Vector3; target: THREE.Vector3 }>
 }
@@ -180,50 +181,141 @@ export function buildRoom(): Room {
   night.rotation.y = -Math.PI / 2
   night.position.set(RIGHT_X - 0.01, win.y, win.z)
   root.add(night)
-  // Blinds: thin white slats, tilted a little, with a gap at the bottom
-  const slats = Math.floor((win.height - 0.22) / 0.05)
-  for (let i = 0; i < slats; i++) {
-    const slat = box(0.012, 0.05, win.width - 0.04, '#f6f4f1', { roughness: 0.55 })
-    slat.position.set(RIGHT_X - 0.07, win.y + win.height / 2 - 0.08 - i * 0.05, win.z)
-    slat.rotation.z = 0.25 // tilted just enough to let a little night through
-    root.add(slat)
+  // Blinds (clickable): white slats hanging from the headrail on two ladder
+  // cords. Click to pull them up (they stack under the headrail) or let them down.
+  const blinds = clickable('blinds')
+  const railTop = win.y + win.height / 2 + 0.1         // top of the headrail, tight under the ceiling trim
+  const headrail = box(0.08, 0.07, win.width + 0.08, '#f3f1ee', { roughness: 0.5 })
+  headrail.position.set(RIGHT_X - 0.04, railTop - 0.035, win.z) // pressed right up against the wall
+  blinds.add(headrail)
+  for (const dz of [-1, 1]) { // little mounting brackets at the ends
+    const bracket = box(0.04, 0.08, 0.025, '#e6e3de')
+    bracket.position.set(RIGHT_X - 0.02, railTop - 0.035, win.z + dz * (win.width / 2 + 0.05))
+    blinds.add(bracket)
   }
-  const headrail = box(0.1, 0.09, win.width + 0.08, '#f3f1ee')
-  headrail.position.set(RIGHT_X - 0.07, win.y + win.height / 2 + 0.03, win.z)
-  root.add(headrail)
+  const SLAT_GAP = 0.05                                  // spacing when they're down
+  const STACK_GAP = 0.011                                // spacing when pulled up
+  const slatCount = Math.floor((win.height - 0.04) / SLAT_GAP)
+  const slats: THREE.Mesh[] = []
+  for (let i = 0; i < slatCount; i++) {
+    const slat = box(0.012, 0.052, win.width - 0.02, '#f6f4f1', { roughness: 0.55 })
+    slat.position.set(RIGHT_X - 0.05, 0, win.z)
+    blinds.add(slat)
+    slats.push(slat)
+  }
+  const bottomRail = box(0.03, 0.025, win.width - 0.02, '#eeebe6', { roughness: 0.5 })
+  bottomRail.position.set(RIGHT_X - 0.05, 0, win.z)
+  blinds.add(bottomRail)
+  // Ladder cords: two thin strings from the headrail down to the bottom rail
+  const cords = [-0.4, 0.4].map((dz) => {
+    const cord = box(0.004, 1, 0.004, '#dcd8d2')
+    cord.position.set(RIGHT_X - 0.05, 0, win.z + dz * win.width)
+    blinds.add(cord)
+    return cord
+  })
+  // Pull cord with a little bead, hanging at the front end
+  const pull = box(0.004, 1, 0.004, '#dcd8d2')
+  pull.position.set(RIGHT_X - 0.075, 0, win.z + win.width / 2 - 0.06)
+  blinds.add(pull)
+  const bead = sphere(0.014, '#f2b8d4')
+  bead.position.set(RIGHT_X - 0.075, 0, win.z + win.width / 2 - 0.06)
+  blinds.add(bead)
+  add(blinds)
+
+  // open: 0 = down, 1 = pulled all the way up. Called every frame while moving.
+  let blindsOpen = 0
+  let blindsGoal = 0
+  function layoutBlinds(open: number) {
+    const top = railTop - 0.07                          // just under the headrail: no gap
+    let y = top - 0.026
+    slats.forEach((slat) => {
+      slat.position.y = y
+      slat.rotation.z = 0.25 + open * (Math.PI / 2 - 0.25) // tilted when down, lying flat when stacked
+      y -= SLAT_GAP + (STACK_GAP - SLAT_GAP) * open
+    })
+    bottomRail.position.y = y - 0.005
+    const cordLength = top - bottomRail.position.y
+    cords.forEach((cord) => { cord.scale.y = cordLength; cord.position.y = top - cordLength / 2 })
+    const pullLength = 0.55 + open * (win.height - 0.6)  // the pull cord gets longer as the blinds go up
+    pull.scale.y = pullLength
+    pull.position.y = top - pullLength / 2
+    bead.position.y = top - pullLength
+  }
+  layoutBlinds(0)
+  function toggleBlinds() { blindsGoal = blindsGoal ? 0 : 1 }
   const sill = box(0.18, 0.05, win.width + 0.25, '#ecebee')
   sill.position.set(RIGHT_X - 0.09, win.y - win.height / 2 - 0.04, win.z)
   root.add(sill)
   // A faint cool moonlight coming in through the blinds
-  const moon = new THREE.PointLight('#8ea2ff', 0.8, 4, 2)
+  const moon = new THREE.PointLight('#8ea2ff', 0.8, 4, 2) // brighter when the blinds are up (see tick)
   moon.position.set(RIGHT_X - 0.4, win.y, win.z)
   root.add(moon)
 
-  // ── Fairy lights (clickable): along the top of the window wall + down the corner ──
+  // ── Fairy lights (clickable): draped in swags along the top of the window
+  // wall, with strands hanging down between the hooks. Each bulb sparkles.
   const fairy = clickable('lights')
   const fairyBulbs = new THREE.MeshBasicMaterial({ color: '#ffbf5a', toneMapped: false }) // warm, always glowing
-  const bulbGeometry = new THREE.SphereGeometry(0.042, 12, 10)
-  const fairyPath: THREE.Vector3[] = []
-  // Down the corner (from the ceiling to just above the monitor)
-  for (let y = ROOM.height - 0.25; y > 1.95; y -= 0.17) fairyPath.push(new THREE.Vector3(RIGHT_X - 0.06, y, BACK_Z + 0.06))
-  // Along the top of the right wall, sagging a little between hooks
-  for (let z = BACK_Z + 0.06; z < ROOM.depth / 2; z += 0.19) {
-    const sag = Math.abs(Math.sin(((z - BACK_Z) / 1.6) * Math.PI)) * 0.08
-    fairyPath.push(new THREE.Vector3(RIGHT_X - 0.06, ROOM.height - 0.25 - sag, z))
+  const bulbGeometry = new THREE.SphereGeometry(0.026, 12, 10)
+  const wireMaterial = new THREE.MeshStandardMaterial({ color: '#6f7a5e', roughness: 0.6 })
+  const STRING_Y = ROOM.height - 0.18
+  const STRING_X = RIGHT_X - 0.035
+  const hooks = [BACK_Z + 0.05, BACK_Z + 0.5, BACK_Z + 1.0, BACK_Z + 1.5, BACK_Z + 2.0, BACK_Z + 2.5]
+  const bulbSpots: THREE.Vector3[] = []
+  // Swags: the wire droops between each pair of hooks (a soft U shape)
+  for (let h = 0; h < hooks.length - 1; h++) {
+    const points: THREE.Vector3[] = []
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12
+      const z = hooks[h] + (hooks[h + 1] - hooks[h]) * t
+      points.push(new THREE.Vector3(STRING_X, STRING_Y - Math.sin(t * Math.PI) * 0.16, z))
+    }
+    fairy.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.004, 5), wireMaterial))
+    for (const t of [0.2, 0.4, 0.6, 0.8]) bulbSpots.push(points[Math.round(t * 12)].clone())
   }
-  for (const point of fairyPath) {
+  // Strands hanging straight down from each hook, a little shorter over the window
+  const dropLengths = [1.0, 0.45, 0.3, 0.38, 0.32, 0.6]
+  hooks.forEach((z, h) => {
+    const length = dropLengths[h]
+    const top = new THREE.Vector3(STRING_X, STRING_Y, z)
+    const bottom = new THREE.Vector3(STRING_X - 0.005, STRING_Y - length, z + 0.01)
+    fairy.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(top, bottom), 4, 0.0035, 5), wireMaterial))
+    for (let d = 0.12; d <= length + 0.001; d += 0.12) bulbSpots.push(new THREE.Vector3(STRING_X - 0.004, STRING_Y - d, z + 0.008))
+    const hook = sphere(0.012, '#d8d4cc')
+    hook.position.copy(top)
+    fairy.add(hook)
+  })
+  // Bulbs + a soft star-shaped sparkle on each (sprites always face the camera)
+  const sparkleTexture = canvasTexture(64, 64, (ctx) => {
+    const glowGradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    glowGradient.addColorStop(0, 'rgba(255,240,200,1)')
+    glowGradient.addColorStop(0.25, 'rgba(255,200,120,0.45)')
+    glowGradient.addColorStop(1, 'rgba(255,180,90,0)')
+    ctx.fillStyle = glowGradient
+    ctx.fillRect(0, 0, 64, 64)
+    ctx.fillStyle = 'rgba(255,250,230,0.9)' // the four-point twinkle
+    ctx.beginPath()
+    ctx.moveTo(32, 2); ctx.lineTo(35, 29); ctx.lineTo(62, 32); ctx.lineTo(35, 35)
+    ctx.lineTo(32, 62); ctx.lineTo(29, 35); ctx.lineTo(2, 32); ctx.lineTo(29, 29)
+    ctx.closePath(); ctx.fill()
+  })
+  const fairySparkles = new THREE.Group()
+  fairy.add(fairySparkles)
+  bulbSpots.forEach((spot, i) => {
     const bulb = new THREE.Mesh(bulbGeometry, fairyBulbs)
-    bulb.position.copy(point)
+    bulb.position.copy(spot)
     fairy.add(bulb)
-  }
-  const wire = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(fairyPath),
-    new THREE.LineBasicMaterial({ color: '#8a8478' }),
-  )
-  fairy.add(wire)
+    const sparkle = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: sparkleTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }))
+    sparkle.position.copy(spot)
+    sparkle.scale.setScalar(0.12)
+    sparkle.userData.phase = random() * Math.PI * 2 // each bulb twinkles at its own moment
+    sparkle.userData.speed = 1.5 + random() * 2.5
+    fairySparkles.add(sparkle)
+  })
   // A few real lights along the string, so the walls glow warm
   const fairyLights: THREE.PointLight[] = []
-  for (const [y, z] of [[ROOM.height - 0.4, BACK_Z + 0.5], [ROOM.height - 0.4, BACK_Z + 2.2]]) {
+  for (const [y, z] of [[ROOM.height - 0.4, BACK_Z + 0.6], [ROOM.height - 0.4, BACK_Z + 2.1]]) {
     const light = new THREE.PointLight(COLORS.warmLight, 0.6, 4, 1.4)
     light.position.set(RIGHT_X - 0.7, y - 0.2, z)
     fairy.add(light)
@@ -231,31 +323,79 @@ export function buildRoom(): Room {
   }
   add(fairy)
 
-  // ── Sticky notes (clickable): lilac, 5 in a row + 1 on top ──
-  const notes = clickable('notes')
-  const noteWords = ['plants', 'ship it', 'left-handed', 'chai', 'learn', 'breathe']
-  const notePositions: [number, number][] = [[0.35, 2.15], [0.65, 2.15], [0.95, 2.15], [0.95, 2.47], [1.25, 2.15], [1.55, 2.15]]
-  notePositions.forEach(([x, y], i) => {
-    const note = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.24, 0.24),
+  // ── Cork board (clickable): soft pin board with a light wood frame ──
+  const corkBoard = clickable('board')
+  const BOARD = { x: 0.95, y: 2.2, width: 1.2, height: 0.8 }
+  const cork = new THREE.Mesh(
+    new RoundedBoxGeometry(BOARD.width, BOARD.height, 0.03, 3, 0.01),
+    new THREE.MeshStandardMaterial({
+      roughness: 0.95,
+      map: canvasTexture(512, 340, (ctx) => {
+        ctx.fillStyle = '#c99a66' // cork: warm tan with darker and lighter specks
+        ctx.fillRect(0, 0, 512, 340)
+        for (let i = 0; i < 5000; i++) {
+          const light = random() > 0.5
+          ctx.fillStyle = light ? 'rgba(236,196,146,0.55)' : 'rgba(120,80,45,0.45)'
+          ctx.fillRect(random() * 512, random() * 340, 1 + random() * 2.5, 1 + random() * 2)
+        }
+      }),
+    }),
+  )
+  cork.position.set(BOARD.x, BOARD.y, BACK_Z + 0.02)
+  corkBoard.add(cork)
+  // Frame: four soft wooden bars
+  const frameColor = '#e2c9a3'
+  for (const [w, h, dx, dy] of [
+    [BOARD.width + 0.08, 0.04, 0, BOARD.height / 2 + 0.02], [BOARD.width + 0.08, 0.04, 0, -BOARD.height / 2 - 0.02],
+    [0.04, BOARD.height, -BOARD.width / 2 - 0.02, 0], [0.04, BOARD.height, BOARD.width / 2 + 0.02, 0],
+  ]) {
+    const bar = solid(new RoundedBoxGeometry(w, h, 0.05, 3, 0.015), frameColor, { roughness: 0.6 })
+    bar.position.set(BOARD.x + dx, BOARD.y + dy, BACK_Z + 0.027)
+    corkBoard.add(bar)
+  }
+  // A few things pinned up (placeholders: swap for your own later)
+  const pinned: { w: number; h: number; dx: number; dy: number; tilt: number; color: string; pin: string; draw?: (ctx: CanvasRenderingContext2D) => void }[] = [
+    { w: 0.26, h: 0.18, dx: -0.36, dy: 0.15, tilt: -0.06, color: '#fbf6ee', pin: '#f06a8f', draw: (ctx) => {
+      ctx.fillStyle = '#4a3a55'; ctx.font = '22px "Homemade Apple", cursive'; ctx.fillText('ship it ♡', 14, 52)
+      ctx.fillRect(14, 72, 150, 2); ctx.fillRect(14, 92, 110, 2)
+    } },
+    { w: 0.18, h: 0.22, dx: -0.06, dy: 0.12, tilt: 0.05, color: '#f7f5f1', pin: '#7fb8f0', draw: (ctx) => {
+      ctx.fillStyle = '#7d8a9a'; ctx.fillRect(12, 12, 104, 110)                                // a little photo
+      ctx.fillStyle = '#f6c37a'; ctx.beginPath(); ctx.arc(80, 45, 14, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = '#5b6b4d'; ctx.beginPath(); ctx.moveTo(12, 122); ctx.lineTo(60, 70); ctx.lineTo(116, 122); ctx.fill()
+    } },
+    { w: 0.22, h: 0.12, dx: 0.3, dy: 0.2, tilt: 0.08, color: '#f6d8e6', pin: '#f5c64e', draw: (ctx) => {
+      ctx.fillStyle = '#b4416f'; ctx.font = 'bold 18px ui-monospace, Menlo, monospace'; ctx.fillText('ADMIT ONE', 18, 44)
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = '#b4416f'; ctx.strokeRect(6, 6, 140, 68)
+    } },
+    { w: 0.2, h: 0.2, dx: 0.32, dy: -0.15, tilt: -0.05, color: '#e3e9f7', pin: '#8fc98a', draw: (ctx) => {
+      ctx.fillStyle = '#3d4a6b'; ctx.font = '17px "Homemade Apple", cursive'
+      ;['to learn:', '- shaders', '- rust?'].forEach((line, i) => ctx.fillText(line, 12, 38 + i * 30))
+    } },
+    { w: 0.3, h: 0.16, dx: -0.3, dy: -0.18, tilt: 0.03, color: '#fff7d6', pin: '#c9a6e8', draw: (ctx) => {
+      ctx.fillStyle = '#6b5a2e'; ctx.font = '20px "Homemade Apple", cursive'; ctx.fillText('breathe. chai. code.', 12, 56)
+    } },
+  ]
+  pinned.forEach((item, i) => {
+    const paper = new THREE.Mesh(
+      new THREE.PlaneGeometry(item.w, item.h),
       new THREE.MeshStandardMaterial({
-        roughness: 0.9,
-        map: canvasTexture(128, 128, (ctx) => {
-          ctx.fillStyle = COLORS.lilac
-          ctx.fillRect(0, 0, 128, 128)
-          ctx.fillStyle = 'rgba(40,30,60,0.75)'
-          ctx.font = '17px "Homemade Apple", cursive'
-          ctx.fillText(noteWords[i], 10, 44)
-          ctx.fillRect(10, 64, 80 + random() * 20, 2) // scribbled lines
-          ctx.fillRect(10, 84, 60 + random() * 30, 2)
+        roughness: 0.85,
+        map: canvasTexture(Math.round(item.w * 640), Math.round(item.h * 640), (ctx) => {
+          ctx.fillStyle = item.color
+          ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+          item.draw?.(ctx)
         }),
       }),
     )
-    note.position.set(x, y, BACK_Z + 0.006 + i * 0.0005)
-    note.rotation.z = (random() - 0.5) * 0.08
-    notes.add(note)
+    paper.position.set(BOARD.x + item.dx, BOARD.y + item.dy, BACK_Z + 0.037 + i * 0.0006)
+    paper.rotation.z = item.tilt
+    corkBoard.add(paper)
+    const pin = sphere(0.016, item.pin, { roughness: 0.3 })
+    pin.position.set(BOARD.x + item.dx - Math.sin(item.tilt) * item.h * 0.4, BOARD.y + item.dy + Math.cos(item.tilt) * item.h * 0.4, BACK_Z + 0.05)
+    corkBoard.add(pin)
   })
-  add(notes)
+  add(corkBoard)
 
   // ── Polaroid grid (clickable): 3×3 instax prints ────────────
   const polaroids = clickable('polaroids')
@@ -498,55 +638,50 @@ export function buildRoom(): Room {
   shade.position.set(-0.12, 0.43, 0)
   shade.rotation.z = -0.75 // opening points down and to the left, toward the books and the candle
   deskLamp.add(shade)
-  deskLamp.position.set(2.8, onDesk, BACK_Z + 0.16)
-  deskLamp.rotation.y = 0.25
+  deskLamp.position.set(1.9, onDesk, BACK_Z + 0.17) // left end of the desk
+  deskLamp.rotation.y = Math.PI - 0.35 // facing into the desk
   add(deskLamp)
 
-  // Pringles, pink pen cup with pens, little white card holder
-  const pringles = cylinder(0.05, 0.05, 0.27, COLORS.pringles, 20, { roughness: 0.5 })
-  pringles.position.set(1.9, onDesk + 0.135, BACK_Z + 0.16)
-  root.add(pringles)
-  const lidTop = cylinder(0.052, 0.052, 0.015, '#f2f2f2', 20)
-  lidTop.position.set(1.9, onDesk + 0.275, BACK_Z + 0.16)
-  root.add(lidTop)
+  // Pink pen cup with pens, little white card holder (back of the desk, by the laptop)
   const penCup = cylinder(0.045, 0.045, 0.12, COLORS.pink, 20, { roughness: 0.6 })
-  penCup.position.set(2.12, onDesk + 0.06, BACK_Z + 0.16)
+  penCup.position.set(2.66, onDesk + 0.06, BACK_Z + 0.14)
   root.add(penCup)
   ;['#c6f36b', '#1c1c20', '#7aa7ff', '#f5c96b'].forEach((color, i) => {
     const pen = cylinder(0.007, 0.007, 0.17, color, 6)
-    pen.position.set(2.12 + (i - 1.5) * 0.015, onDesk + 0.12, BACK_Z + 0.16 + (i % 2) * 0.012)
+    pen.position.set(2.66 + (i - 1.5) * 0.015, onDesk + 0.12, BACK_Z + 0.14 + (i % 2) * 0.012)
     pen.rotation.z = (i - 1.5) * 0.12
     root.add(pen)
   })
   const holder = box(0.09, 0.09, 0.07, '#f4f2f0', { roughness: 0.4 })
-  holder.position.set(2.3, onDesk + 0.045, BACK_Z + 0.17)
+  holder.position.set(2.82, onDesk + 0.045, BACK_Z + 0.13)
   root.add(holder)
 
-  // ── Books (clickable): a little stack on the desk + two leaning ones ──
+  // ── Books (clickable): standing in a neat row against the wall, spines out,
+  // held up by a bookend. (Spine labels come later: see `spines`.)
   const books = clickable('books')
-  const bookColors = ['#7aa7ff', '#e88aa6', '#c9a6e8', '#f5c96b', '#5c6b46']
-  let stackY = onDesk
-  ;[0.26, 0.24, 0.22].forEach((w, i) => {
-    const h = 0.035 + random() * 0.015
-    const book = box(w, h, w * 0.72, bookColors[i], { roughness: 0.7 })
-    book.position.set(2.05, stackY + h / 2, deskZ + 0.15)
-    book.rotation.y = (random() - 0.5) * 0.4
+  const spines: { color: string; thickness: number; height: number }[] = [
+    { color: '#7aa7ff', thickness: 0.045, height: 0.25 },
+    { color: '#e88aa6', thickness: 0.06, height: 0.23 },
+    { color: '#c9a6e8', thickness: 0.04, height: 0.27 },
+    { color: '#f5c96b', thickness: 0.055, height: 0.22 },
+    { color: '#8fbf9a', thickness: 0.05, height: 0.26 },
+    { color: '#f0a07a', thickness: 0.042, height: 0.24 },
+  ]
+  let bookX = 2.07
+  for (const spine of spines) {
+    const book = solid(new RoundedBoxGeometry(spine.thickness, spine.height, 0.17, 2, 0.006), spine.color, { roughness: 0.7 })
+    book.position.set(bookX + spine.thickness / 2, onDesk + spine.height / 2, BACK_Z + 0.11)
     books.add(book)
-    // Pages showing on the side
-    const pages = box(w - 0.015, h - 0.012, w * 0.72 - 0.01, '#f3ecdc')
-    pages.position.copy(book.position)
-    pages.position.x += 0.006
-    pages.rotation.y = book.rotation.y
-    books.add(pages)
-    stackY += h
-  })
-  ;[0, 1].forEach((i) => {
-    const book = box(0.035, 0.24, 0.17, bookColors[3 + i], { roughness: 0.7 })
-    book.position.set(2.5 + i * 0.04, onDesk + 0.12, BACK_Z + 0.12)
-    book.rotation.z = -0.18 - i * 0.02
-    books.add(book)
-  })
+    bookX += spine.thickness + 0.004
+  }
+  const bookend = solid(new RoundedBoxGeometry(0.02, 0.17, 0.12, 2, 0.006), '#f3efe9', { roughness: 0.5 })
+  bookend.position.set(bookX + 0.01, onDesk + 0.085, BACK_Z + 0.11)
+  books.add(bookend)
+  const bookendFoot = solid(new RoundedBoxGeometry(0.06, 0.012, 0.12, 2, 0.004), '#f3efe9', { roughness: 0.5 })
+  bookendFoot.position.set(bookX - 0.01, onDesk + 0.006, BACK_Z + 0.11)
+  books.add(bookendFoot)
   add(books)
+  const stackY = onDesk // the candle now sits right on the desk
 
   // ── Candle (clickable): in a glass jar on the book stack, flickering ──
   const candle = clickable('candle')
@@ -569,7 +704,7 @@ export function buildRoom(): Room {
   const candleLight = new THREE.PointLight('#ff9a3c', 2, 2.2, 2)
   candleLight.position.y = 0.16
   candle.add(candleLight)
-  candle.position.set(2.05, stackY, deskZ + 0.15)
+  candle.position.set(2.02, stackY, deskZ + 0.2)
   add(candle)
 
   // ── Green rolling cart (clickable), left of the desk ────────
@@ -792,19 +927,36 @@ export function buildRoom(): Room {
     laptop: { position: v(2.8, 1.4, deskZ + 1.05), target: v(2.98, 1.1, deskZ) },
     monitor: { position: v(3.3, 1.6, deskZ + 1.5), target: v(3.55, 1.45, BACK_Z) },
     lamp: { position: v(3.5, 1.55, deskZ + 1.1), target: v(4.2, 1.2, BACK_Z + 0.5) },
-    candle: { position: v(1.8, 1.4, deskZ + 0.95), target: v(2.05, 1.08, deskZ + 0.1) },
-    books: { position: v(1.8, 1.45, deskZ + 1.0), target: v(2.2, 1.05, deskZ) },
+    candle: { position: v(1.85, 1.4, deskZ + 0.95), target: v(2.02, 1.05, deskZ + 0.15) },
+    books: { position: v(2.25, 1.4, deskZ + 0.95), target: v(2.25, 1.08, BACK_Z + 0.1) },
     polaroids: { position: v(2.05, 2.15, BACK_Z + 1.3), target: v(2.05, 2.15, BACK_Z) },
-    notes: { position: v(0.95, 2.25, BACK_Z + 1.4), target: v(0.95, 2.25, BACK_Z) },
+    board: { position: v(0.95, 2.2, BACK_Z + 1.5), target: v(0.95, 2.2, BACK_Z) },
+    blinds: { position: v(2.9, 1.9, BACK_Z + 1.6), target: v(RIGHT_X, 1.95, BACK_Z + 1.05) },
     cart: { position: v(0.75, 1.3, BACK_Z + 1.8), target: v(1.3, 0.6, BACK_Z + 0.35) },
     lights: { position: v(1.6, 2.2, 1.2), target: v(RIGHT_X, 2.9, BACK_Z + 0.9) },
     tea: { position: v(2.2, 1.35, deskZ + 0.85), target: v(2.45, 1.0, deskZ + 0.2) },
-    desklamp: { position: v(2.4, 1.6, deskZ + 1.0), target: v(2.75, 1.2, BACK_Z + 0.2) },
+    desklamp: { position: v(2.2, 1.55, deskZ + 0.95), target: v(1.95, 1.2, BACK_Z + 0.2) },
     armchair: { position: v(1.9, 1.35, 1.6), target: v(0.72, 0.45, 0.55) },
   }
 
   // Little animations, called every frame from main.ts
-  function tick(time: number) {
+  let lastTime = 0
+  function tick(time: number, still: boolean) {
+    const dt = Math.min(0.05, time - lastTime)
+    lastTime = time
+    // Blinds glide toward open/closed (instantly for reduced motion)
+    if (blindsOpen !== blindsGoal) {
+      blindsOpen = still ? blindsGoal : blindsOpen + Math.sign(blindsGoal - blindsOpen) * Math.min(Math.abs(blindsGoal - blindsOpen), dt / 1.2)
+      const eased = blindsOpen * blindsOpen * (3 - 2 * blindsOpen)
+      layoutBlinds(eased)
+      moon.intensity = 0.8 + eased * 2.2
+    }
+    if (still) return
+    // Fairy light sparkle: each bulb flares now and then
+    fairySparkles.children.forEach((sparkle) => {
+      const wave = Math.max(0, Math.sin(time * sparkle.userData.speed + sparkle.userData.phase))
+      sparkle.scale.setScalar(0.09 + Math.pow(wave, 6) * 0.13)
+    })
     record.rotation.y = -time * 1.2 // the record turns slowly
     for (const puff of steam) {
       const t = (time * 0.35 + puff.userData.offset) % 1 // 0 → 1, then starts again
@@ -817,6 +969,6 @@ export function buildRoom(): Room {
   return {
     root, clickables, lampLight, lampGlow, candleLight, candleFlame,
     fairyLights, fairyBulbs, screenLight, screenMaterial, setClock, views,
-    deskLampLight, deskLampGlow, tick,
+    deskLampLight, deskLampGlow, tick, fairySparkles, toggleBlinds,
   }
 }
