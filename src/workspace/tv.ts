@@ -136,12 +136,6 @@ export function buildTV(room: Size) {
   ledGlow.position.set(-1.7, -1.12, face + 0.3)
   tv.add(ledGlow)
 
-  // A little 2×2 button pad
-  for (const [x, y] of [[0.5, -0.62], [0.76, -0.62], [0.5, -0.88], [0.76, -0.88]]) {
-    const button = rounded(0.2, 0.2, 0.08, '#cfcac1', 0.03)
-    button.position.set(x, y, face + 0.02)
-    tv.add(button)
-  }
 
   // The red power button. It sits in a group so it can be pushed in
   // (main.ts moves powerButton.position.z) and clicked (userData.power).
