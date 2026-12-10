@@ -202,6 +202,7 @@ async function start() {
   let lampOn = true
   let candleLit = true
   let fairyOn = true
+  let deskLampOn = true
   function toggleLamp() {
     lampOn = !lampOn
     room.lampLight.visible = lampOn
@@ -268,6 +269,12 @@ async function start() {
     // Once on: keep the faint glare when looking at the TV, hide it inside the room.
     const glareGoal = where === 'outside' ? 1 : 0
     u.uGlare.value += (glareGoal - u.uGlare.value) * Math.min(1, dt * 4)
+  }
+
+  function toggleDeskLamp() {
+    deskLampOn = !deskLampOn
+    room.deskLampLight.visible = deskLampOn
+    room.deskLampGlow.color.set(deskLampOn ? '#ffe9a8' : '#c9b9a6')
   }
 
   // ── Hover and click (raycasting: "which object is under the mouse?") ──
@@ -360,6 +367,7 @@ async function start() {
     if (key === 'lamp') toggleLamp()
     if (key === 'candle') toggleCandle()
     if (key === 'lights') toggleFairy()
+    if (key === 'desklamp') toggleDeskLamp()
     if (hovered) setGlow(hovered, false)
     hovered = null
     tooltip.hidden = true
@@ -401,6 +409,7 @@ async function start() {
 
     room.screenMaterial.uniforms.uTime.value = time
     screenMaterial.uniforms.uTime.value = time
+    if (!reducedMotion) room.tick(time)
     updatePower(dt)
     // The cart clock: the visitor's real time, colon blinking once a second.
     const now = new Date()

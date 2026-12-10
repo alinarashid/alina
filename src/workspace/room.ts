@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { buildRug, fuzzyCarpet } from './rug'
 
 // Colors, all in one place so the mood is easy to tweak.
@@ -56,6 +57,15 @@ const box = (w: number, h: number, d: number, color: string, extra = {}) => soli
 const cylinder = (rTop: number, rBottom: number, h: number, color: string, segments = 20, extra = {}) =>
   solid(new THREE.CylinderGeometry(rTop, rBottom, h, segments), color, extra)
 const sphere = (r: number, color: string, extra = {}) => solid(new THREE.SphereGeometry(r, 16, 12), color, extra)
+// Soft, rounded "clay" shapes for the cozy little objects (lamp, mug, clock, turntable, armchair)
+const soft = (w: number, h: number, d: number, radius: number, color: string, extra = {}) =>
+  solid(new RoundedBoxGeometry(w, h, d, 4, radius), color, { roughness: 0.65, ...extra })
+// A shape spun around the y axis from a side outline (like a pottery wheel)
+const lathe = (points: [number, number][], color: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
+  solid(new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), 32), color, { roughness: 0.6, ...extra })
+// A soft tube along a path of points (lamp arms)
+const tube = (points: [number, number, number][], radius: number, color: string) =>
+  solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z))), 20, radius, 12), color, { roughness: 0.6 })
 
 // A glowing thing (bulbs, screens, flames): ignores the lights, always bright.
 function glow(geometry: THREE.BufferGeometry, color: string) {
@@ -98,6 +108,9 @@ export type Room = {
   screenLight: THREE.PointLight
   screenMaterial: THREE.ShaderMaterial
   setClock: (time: Date, colonOn: boolean) => void
+  deskLampLight: THREE.PointLight
+  deskLampGlow: THREE.MeshBasicMaterial
+  tick: (time: number) => void // little animations: tea steam, spinning record
   // Where the camera goes to look at each item.
   views: Record<string, { position: THREE.Vector3; target: THREE.Vector3 }>
 }
@@ -426,6 +439,69 @@ export function buildRoom(): Room {
   coaster.position.set(2.45, onDesk + 0.005, deskZ + 0.22)
   root.add(coaster)
 
+  // ── Tea (clickable): a soft cream mug of chai on the flower coaster, steaming ──
+  const tea = clickable('tea')
+  const mug = lathe([[0, 0], [0.05, 0], [0.057, 0.01], [0.058, 0.1], [0.054, 0.108], [0.047, 0.106], [0.046, 0.095], [0.045, 0.012], [0, 0.012]], '#f1ddb8', { side: THREE.DoubleSide })
+  tea.add(mug)
+  const chai = cylinder(0.046, 0.046, 0.004, '#b07a4f', 24, { roughness: 0.25 })
+  chai.position.y = 0.088
+  tea.add(chai)
+  const handle = solid(new THREE.TorusGeometry(0.03, 0.011, 10, 20, Math.PI), '#f1ddb8', { roughness: 0.6 })
+  handle.rotation.z = -Math.PI / 2
+  handle.position.set(0.055, 0.055, 0)
+  tea.add(handle)
+  // Steam: soft see-through puffs that rise and fade (moved in tick)
+  const steamMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25, depthWrite: false })
+  const steam = [0, 1, 2, 3, 4].map((i) => {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), steamMaterial.clone())
+    puff.userData.offset = i / 5
+    tea.add(puff)
+    return puff
+  })
+  tea.position.set(2.45, onDesk + 0.009, deskZ + 0.22)
+  tea.rotation.y = 0.6
+  add(tea)
+
+  // ── Pink desk lamp (clickable): a second, bendy lamp, switches on and off ──
+  const deskLamp = clickable('desklamp')
+  const LAMP_PINK = '#f2a3a8'
+  const lampFoot = lathe([[0, 0], [0.095, 0], [0.105, 0.012], [0.105, 0.03], [0.095, 0.045], [0, 0.045]], LAMP_PINK)
+  deskLamp.add(lampFoot)
+  const footKnob = cylinder(0.014, 0.016, 0.03, LAMP_PINK, 14)
+  footKnob.position.set(0.05, 0.055, 0.045)
+  deskLamp.add(footKnob)
+  deskLamp.add(tube([[0, 0.04, 0], [0.01, 0.15, 0], [0.04, 0.3, 0]], 0.014, LAMP_PINK)) // lower arm, a gentle curve
+  const elbow = cylinder(0.03, 0.03, 0.04, LAMP_PINK, 20)
+  elbow.rotation.x = Math.PI / 2
+  elbow.position.set(0.04, 0.3, 0)
+  deskLamp.add(elbow)
+  const elbowCap = cylinder(0.018, 0.018, 0.045, '#f6bcc0', 16)
+  elbowCap.rotation.x = Math.PI / 2
+  elbowCap.position.set(0.04, 0.3, 0)
+  deskLamp.add(elbowCap)
+  deskLamp.add(tube([[0.04, 0.3, 0], [-0.05, 0.37, 0], [-0.12, 0.41, 0]], 0.012, LAMP_PINK)) // upper arm
+  // The shade: a rounded bell, hanging from its top and tipped toward the desk
+  const shade = new THREE.Group()
+  const bell = lathe([[0.1, -0.2], [0.098, -0.18], [0.085, -0.14], [0.066, -0.1], [0.05, -0.07], [0.048, -0.03], [0.04, -0.008], [0, 0]], LAMP_PINK, { side: THREE.DoubleSide })
+  shade.add(bell)
+  const rim = solid(new THREE.TorusGeometry(0.098, 0.008, 8, 32), LAMP_PINK)
+  rim.rotation.x = Math.PI / 2
+  rim.position.y = -0.2
+  shade.add(rim)
+  const deskLampGlow = new THREE.MeshBasicMaterial({ color: '#ffe9a8' })
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), deskLampGlow)
+  bulb.position.y = -0.15
+  shade.add(bulb)
+  const deskLampLight = new THREE.PointLight('#ffc98a', 3, 2.2, 1.8)
+  deskLampLight.position.y = -0.2
+  shade.add(deskLampLight)
+  shade.position.set(-0.12, 0.43, 0)
+  shade.rotation.z = -0.75 // opening points down and to the left, toward the books and the candle
+  deskLamp.add(shade)
+  deskLamp.position.set(2.8, onDesk, BACK_Z + 0.16)
+  deskLamp.rotation.y = 0.25
+  add(deskLamp)
+
   // Pringles, pink pen cup with pens, little white card holder
   const pringles = cylinder(0.05, 0.05, 0.27, COLORS.pringles, 20, { roughness: 0.5 })
   pringles.position.set(1.9, onDesk + 0.135, BACK_Z + 0.16)
@@ -520,42 +596,104 @@ export function buildRoom(): Room {
   const board = box(cartW + 0.02, 0.02, cartD + 0.02, '#c9a77c')
   board.position.y = 0.8
   cart.add(board)
-  // On top: digital clock, tablet, AirPods
-  const clock = box(0.17, 0.11, 0.05, COLORS.black, { roughness: 0.4 })
-  clock.position.set(-0.1, 0.865, -0.08)
-  cart.add(clock)
-  // The clock face shows the visitor's real time (main.ts redraws it).
+  // On top: a soft pink alarm clock (real time) and a little purple record player
+  const cartTop = 0.81 // y of the cart's top board
+  const alarm = new THREE.Group()
+  const alarmBody = soft(0.2, 0.12, 0.07, 0.03, '#ec8a9c')
+  alarmBody.position.y = 0.075
+  alarm.add(alarmBody)
+  for (const x of [-0.065, 0.065]) {
+    const foot = soft(0.035, 0.03, 0.04, 0.01, '#5d6274')
+    foot.position.set(x, 0.015, 0)
+    alarm.add(foot)
+    const bell = sphere(0.024, '#f5c64e', { roughness: 0.4 })
+    bell.scale.set(1, 0.7, 1)
+    bell.position.set(x * 0.95, 0.137, 0)
+    alarm.add(bell)
+  }
+  const carry = solid(new THREE.TorusGeometry(0.065, 0.01, 8, 24, Math.PI), '#5d6274', { roughness: 0.5 })
+  carry.position.y = 0.14
+  alarm.add(carry)
+  // The clock face shows the visitor's real time (main.ts redraws it):
+  // chunky seven-segment digits on a soft white screen.
   const clockCanvas = document.createElement('canvas')
-  clockCanvas.width = 128
-  clockCanvas.height = 64
+  clockCanvas.width = 256
+  clockCanvas.height = 144
   const clockTexture = new THREE.CanvasTexture(clockCanvas)
   clockTexture.colorSpace = THREE.SRGBColorSpace
+  const SEGMENTS: Record<string, string> = { // which of the 7 bars light up: a b c d e f g
+    '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg', '5': 'acdfg', '6': 'acdefg', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg',
+  }
+  function digit(ctx: CanvasRenderingContext2D, char: string, x: number, y: number) {
+    const w = 34, h = 64, t = 8 // digit width, height, bar thickness
+    const bars: Record<string, [number, number, number, number]> = {
+      a: [x + t / 2, y, w - t, t], g: [x + t / 2, y + h / 2 - t / 2, w - t, t], d: [x + t / 2, y + h - t, w - t, t],
+      f: [x, y + t / 2, t, h / 2 - t / 2], b: [x + w - t, y + t / 2, t, h / 2 - t / 2],
+      e: [x, y + h / 2, t, h / 2 - t / 2], c: [x + w - t, y + h / 2, t, h / 2 - t / 2],
+    }
+    for (const [name, [bx, by, bw, bh]] of Object.entries(bars)) {
+      ctx.fillStyle = SEGMENTS[char]?.includes(name) ? '#4a3346' : 'rgba(74,51,70,0.07)' // faint "off" bars, like a real LCD
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 3); ctx.fill()
+    }
+  }
   function setClock(time: Date, colonOn: boolean) {
     const ctx = clockCanvas.getContext('2d')!
-    ctx.fillStyle = '#d8dcd2'
-    ctx.fillRect(0, 0, 128, 64)
-    ctx.fillStyle = '#1c1c20'
-    ctx.font = 'bold 34px ui-monospace, Menlo, monospace'
-    ctx.textAlign = 'center'
-    const hours = time.getHours() % 12 || 12 // 12-hour, like the real one
-    const minutes = String(time.getMinutes()).padStart(2, '0')
-    ctx.fillText(`${hours}${colonOn ? ':' : ' '}${minutes}`, 64, 44)
-    ctx.font = 'bold 11px ui-monospace, Menlo, monospace'
+    ctx.clearRect(0, 0, 256, 144)
+    ctx.fillStyle = '#f7f3f2'
+    ctx.beginPath(); ctx.roundRect(4, 4, 248, 136, 26); ctx.fill()
+    const hh = String(time.getHours() % 12 || 12).padStart(2, ' ') // 12-hour, like the real one
+    const mm = String(time.getMinutes()).padStart(2, '0')
+    ctx.save(); ctx.transform(1, 0, -0.08, 1, 6, 0) // a slight lean, like LCD digits
+    ;[hh[0], hh[1], mm[0], mm[1]].forEach((c, i) => digit(ctx, c, 30 + i * 46 + (i > 1 ? 22 : 0), 40))
+    if (colonOn) {
+      ctx.fillStyle = '#4a3346'
+      ctx.fillRect(126, 56, 8, 8); ctx.fillRect(126, 84, 8, 8)
+    }
+    ctx.restore()
+    ctx.fillStyle = '#9a8296'
+    ctx.font = 'bold 15px ui-monospace, Menlo, monospace'
     ctx.textAlign = 'right'
-    ctx.fillText(time.getHours() < 12 ? 'AM' : 'PM', 122, 58)
+    ctx.fillText(time.getHours() < 12 ? 'AM' : 'PM', 232, 128)
     clockTexture.needsUpdate = true
   }
   setClock(new Date(), true)
-  const clockFace = glow(new THREE.PlaneGeometry(0.15, 0.08), '#ffffff')
-  ;(clockFace.material as THREE.MeshBasicMaterial).map = clockTexture
-  clockFace.position.set(-0.1, 0.865, -0.054)
-  cart.add(clockFace)
-  const tablet = box(0.3, 0.012, 0.22, '#8c8c92', { metalness: 0.4, roughness: 0.4 })
-  tablet.position.set(0.02, 0.816, 0.05)
-  cart.add(tablet)
-  const airpods = box(0.05, 0.022, 0.045, '#fafafa', { roughness: 0.3 })
-  airpods.position.set(0.15, 0.833, 0.03)
-  cart.add(airpods)
+  const clockFace = new THREE.Mesh(new THREE.PlaneGeometry(0.165, 0.093), new THREE.MeshBasicMaterial({ map: clockTexture, transparent: true }))
+  clockFace.position.set(0, 0.075, 0.0355)
+  alarm.add(clockFace)
+  alarm.position.set(-0.11, cartTop, -0.06)
+  alarm.rotation.y = 0.35
+  cart.add(alarm)
+
+  const turntable = new THREE.Group()
+  const deck = soft(0.24, 0.045, 0.22, 0.02, '#8f7ae8')
+  deck.position.y = 0.0225
+  turntable.add(deck)
+  const record = new THREE.Group() // spins (see tick)
+  const vinyl = cylinder(0.085, 0.085, 0.008, '#2a2830', 40, { roughness: 0.35 })
+  record.add(vinyl)
+  const label = cylinder(0.03, 0.03, 0.01, '#f5a640', 24)
+  record.add(label)
+  const spindle = sphere(0.007, '#e8634f')
+  spindle.position.y = 0.007
+  record.add(spindle)
+  record.position.set(-0.025, 0.05, 0)
+  turntable.add(record)
+  const armBase = cylinder(0.014, 0.016, 0.02, '#e8634f', 14)
+  armBase.position.set(0.085, 0.055, -0.07)
+  turntable.add(armBase)
+  turntable.add((() => {
+    const arm = tube([[0.085, 0.066, -0.07], [0.085, 0.07, 0.0], [0.05, 0.062, 0.04]], 0.006, '#e8634f')
+    return arm
+  })())
+  const tonearmHead = soft(0.022, 0.012, 0.03, 0.005, '#e8634f')
+  tonearmHead.position.set(0.045, 0.06, 0.045)
+  turntable.add(tonearmHead)
+  const dial = cylinder(0.016, 0.016, 0.012, '#f5a640', 16)
+  dial.position.set(0.085, 0.05, 0.07)
+  turntable.add(dial)
+  turntable.position.set(0.1, cartTop, 0.04)
+  turntable.rotation.y = -0.15
+  cart.add(turntable)
   // In the tiers: claw clips, a snack bag, folded clothes
   ;['#f2b8d4', '#c6f36b', '#e9d8c8'].forEach((color, i) => {
     const clip = sphere(0.04, color, { roughness: 0.4 })
@@ -572,6 +710,46 @@ export function buildRoom(): Room {
   cart.add(clothes)
   cart.position.set(1.3, 0, BACK_Z + 0.35)
   add(cart)
+
+  // ── Armchair (clickable): soft blue, with a cream blanket over the arm ──
+  const armchair = clickable('armchair')
+  const BLUE = '#5f8cc0'
+  const BLUE_DARK = '#557fb0'
+  for (const [x, z] of [[-0.27, -0.24], [0.27, -0.24], [-0.27, 0.26], [0.27, 0.26]]) {
+    const foot = cylinder(0.032, 0.022, 0.09, '#a87442', 12, { roughness: 0.5 })
+    foot.position.set(x, 0.045, z)
+    armchair.add(foot)
+  }
+  const chairBase = soft(0.66, 0.2, 0.62, 0.07, BLUE_DARK)
+  chairBase.position.set(0, 0.19, 0.01)
+  armchair.add(chairBase)
+  const cushion = soft(0.44, 0.11, 0.5, 0.05, BLUE)
+  cushion.position.set(0, 0.34, 0.04)
+  armchair.add(cushion)
+  const back = soft(0.68, 0.5, 0.17, 0.08, BLUE)
+  back.position.set(0, 0.5, -0.23)
+  armchair.add(back)
+  for (const side of [-1, 1]) {
+    const arm = soft(0.15, 0.32, 0.62, 0.07, BLUE)
+    arm.position.set(side * 0.3, 0.37, 0.01)
+    armchair.add(arm)
+  }
+  // The blanket: over the top of the right arm, hanging down the outside, with a fringe
+  const CREAM = '#efe4cf'
+  const throwTop = soft(0.2, 0.03, 0.34, 0.014, CREAM, { roughness: 0.95 })
+  throwTop.position.set(0.31, 0.535, 0.06)
+  armchair.add(throwTop)
+  const throwSide = soft(0.03, 0.24, 0.34, 0.014, CREAM, { roughness: 0.95 })
+  throwSide.position.set(0.39, 0.42, 0.06)
+  armchair.add(throwSide)
+  for (let i = 0; i < 7; i++) {
+    const tassel = cylinder(0.011, 0.008, 0.06, CREAM, 6, { roughness: 0.95 })
+    tassel.position.set(0.395, 0.27, -0.09 + i * 0.05)
+    armchair.add(tassel)
+  }
+  armchair.position.set(0.72, 0, 0.55)
+  armchair.rotation.y = 0.55 // turned a little toward the desk
+  add(armchair)
 
   // ── Black office chair ──────────────────────────────────────
   const chair = new THREE.Group()
@@ -620,10 +798,25 @@ export function buildRoom(): Room {
     notes: { position: v(0.95, 2.25, BACK_Z + 1.4), target: v(0.95, 2.25, BACK_Z) },
     cart: { position: v(0.75, 1.3, BACK_Z + 1.8), target: v(1.3, 0.6, BACK_Z + 0.35) },
     lights: { position: v(1.6, 2.2, 1.2), target: v(RIGHT_X, 2.9, BACK_Z + 0.9) },
+    tea: { position: v(2.2, 1.35, deskZ + 0.85), target: v(2.45, 1.0, deskZ + 0.2) },
+    desklamp: { position: v(2.4, 1.6, deskZ + 1.0), target: v(2.75, 1.2, BACK_Z + 0.2) },
+    armchair: { position: v(1.9, 1.35, 1.6), target: v(0.72, 0.45, 0.55) },
+  }
+
+  // Little animations, called every frame from main.ts
+  function tick(time: number) {
+    record.rotation.y = -time * 1.2 // the record turns slowly
+    for (const puff of steam) {
+      const t = (time * 0.35 + puff.userData.offset) % 1 // 0 → 1, then starts again
+      puff.position.set(Math.sin(t * 6 + puff.userData.offset * 9) * 0.012, 0.11 + t * 0.16, Math.cos(t * 5) * 0.006)
+      puff.scale.setScalar(0.7 + t * 1.6)
+      ;(puff.material as THREE.MeshBasicMaterial).opacity = 0.28 * Math.sin(t * Math.PI)
+    }
   }
 
   return {
     root, clickables, lampLight, lampGlow, candleLight, candleFlame,
     fairyLights, fairyBulbs, screenLight, screenMaterial, setClock, views,
+    deskLampLight, deskLampGlow, tick,
   }
 }

@@ -58,7 +58,22 @@ export const items: Record<string, Item> = {
   cart: {
     hint: 'the little cart',
     title: 'Everything within reach',
-    text: 'Placeholder: clock, tablet, AirPods, claw clips and snacks. The essentials.',
+    text: 'Placeholder: a pink alarm clock (that’s your real time), a little record player, claw clips and snacks. The essentials.',
+  },
+  tea: {
+    hint: 'my tea',
+    title: 'Chai break',
+    text: 'Placeholder: no code gets written without chai. Always a cup on the desk, usually going cold because I got too into something.',
+  },
+  desklamp: {
+    hint: 'the pink lamp',
+    title: 'Reading light',
+    text: 'A little bendy lamp for late nights. Click it to switch it on and off.',
+  },
+  armchair: {
+    hint: 'the comfy chair',
+    title: 'The thinking chair',
+    text: 'Placeholder: where I sit with a blanket and my tea when I need to think something through away from the screen.',
   },
   lights: {
     hint: 'the fairy lights',
