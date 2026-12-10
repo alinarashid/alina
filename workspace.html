@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Alina's workspace</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Homemade+Apple&family=VT323&family=Inter+Tight:wght@500;700;800;900&family=Bagel+Fat+One&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <!-- The 3D room is drawn on this canvas (src/workspace/main.ts) -->
+    <canvas id="room" aria-label="A 3D room: Alina's workspace. Click objects to learn more about her."></canvas>
+
+    <a class="home" href="/">ALINA</a>
+    <p class="hint">
+      <span class="hint--inside">drag to look around · click things · scroll out to see the whole TV</span>
+      <span class="hint--outside">scroll in to step inside · drag to turn the TV</span>
+    </p>
+    <div id="tooltip" hidden></div>
+
+    <!-- The card that opens when you click an object -->
+    <aside id="card" aria-live="polite">
+      <button class="card__close" aria-label="Close">×</button>
+      <h2 class="card__title"></h2>
+      <p class="card__text"></p>
+      <a class="card__link" href="#" hidden></a>
+      <button class="card__back">Back to the room</button>
+    </aside>
+
+    <script type="module" src="/src/workspace/main.ts"></script>
+  </body>
+</html>
