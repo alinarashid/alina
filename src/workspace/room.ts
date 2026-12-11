@@ -496,8 +496,9 @@ export function buildRoom(): Room {
   add(grateful)
 
   // Hanging calendar: a cute picture on top, this month's days below, today circled.
-  const now = new Date()
-  const calendarTexture = canvasTexture(420, 600, (ctx) => {
+  // drawCalendar paints the page for a given day; tick() calls it again when the date changes
+  let now = new Date()
+  const drawCalendar = (ctx: CanvasRenderingContext2D) => {
     ctx.fillStyle = '#fbf6ee'; ctx.fillRect(0, 0, 420, 600)
     // the picture: a steaming chai cup and a little flower sprig on pink stripes
     for (let x = 0; x < 420; x += 28) { ctx.fillStyle = (x / 28) % 2 ? '#f8d7df' : '#fbe9ec'; ctx.fillRect(x, 24, 28, 236) }
@@ -534,7 +535,19 @@ export function buildRoom(): Room {
       ctx.fillStyle = '#4a3a3f'
       ctx.fillText(String(day), x, y)
     }
-  })
+  }
+  const calendarTexture = canvasTexture(420, 600, drawCalendar)
+  let calendarDay = now.toDateString()
+  function refreshCalendar() {
+    const today = new Date()
+    if (today.toDateString() === calendarDay) return // same day: nothing to redraw
+    now = today
+    calendarDay = today.toDateString()
+    const ctx = (calendarTexture.image as HTMLCanvasElement).getContext('2d')!
+    ctx.clearRect(0, 0, 420, 600)
+    drawCalendar(ctx)
+    calendarTexture.needsUpdate = true
+  }
   const calendar = new THREE.Group()
   const calendarPaper = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.4), new THREE.MeshStandardMaterial({ map: calendarTexture, roughness: 0.8 }))
   calendar.add(calendarPaper)
@@ -1483,9 +1496,12 @@ export function buildRoom(): Room {
 
   // Little animations, called every frame from main.ts
   let lastTime = 0
+  let lastCalendarCheck = -Infinity
   function tick(time: number, still: boolean, camera?: THREE.Camera) {
     const dt = Math.min(0.05, time - lastTime)
     lastTime = time
+    // Once every 30 seconds, check whether it's a new day (e.g. past midnight) and flip the calendar
+    if (time - lastCalendarCheck > 30) { lastCalendarCheck = time; refreshCalendar() }
     // Blinds glide toward open/closed (instantly for reduced motion)
     if (blindsOpen !== blindsGoal) {
       blindsOpen = still ? blindsGoal : blindsOpen + Math.sign(blindsGoal - blindsOpen) * Math.min(Math.abs(blindsGoal - blindsOpen), dt / 1.2)
