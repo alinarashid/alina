@@ -47,12 +47,12 @@ export const items: Record<string, Item> = {
   polaroids: {
     hint: 'the photo wall',
     title: 'Little things I love',
-    text: 'Trips I loved, my cat and food I made. Placeholder: add a line about each photo.',
+    text: 'Trips I loved, my cat, food I made, and two of my projects mid-build (Toasty and a budget app). Placeholder: add a line about each photo.',
   },
   board: {
-    hint: 'the cork board',
-    title: 'Pinned up',
-    text: 'Placeholder: notes, tickets and little reminders pinned to my board. Swap these for your own.',
+    hint: 'my builder board',
+    title: 'Things I’ve shown',
+    text: 'Placeholder: demo day for HabibVerse, a hackathon, SheBuilds on International Women’s Day, and presenting with my team.',
   },
   blinds: {
     hint: 'the blinds',

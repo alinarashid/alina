@@ -300,7 +300,17 @@ export function buildRoom(): Room {
   }
   add(fairy)
 
-  // ── Cork board (clickable): soft pin board with a light wood frame ──
+  // Real photos live in public/workspace/photos/ (small jpgs)
+  const photoLoader = new THREE.TextureLoader()
+  const PHOTO_DIR = import.meta.env.BASE_URL + 'workspace/photos/'
+  function photoMaterial(file: string) {
+    const texture = photoLoader.load(PHOTO_DIR + file + '.jpg')
+    texture.colorSpace = THREE.SRGBColorSpace
+    return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45 })
+  }
+
+  // ── Cork board (clickable): my "builder" board, with photos from demos,
+  // hackathons and presentations pinned up, plus a couple of notes ──
   const corkBoard = clickable('board')
   const BOARD = { x: 0.95, y: 2.2, width: 1.2, height: 0.8 }
   const cork = new THREE.Mesh(
@@ -330,61 +340,76 @@ export function buildRoom(): Room {
     bar.position.set(BOARD.x + dx, BOARD.y + dy, BACK_Z + 0.027)
     corkBoard.add(bar)
   }
-  // A few things pinned up (placeholders: swap for your own later)
-  const pinned: { w: number; h: number; dx: number; dy: number; tilt: number; color: string; pin: string; draw?: (ctx: CanvasRenderingContext2D) => void }[] = [
-    { w: 0.26, h: 0.18, dx: -0.36, dy: 0.15, tilt: -0.06, color: '#fbf6ee', pin: '#f06a8f', draw: (ctx) => {
-      ctx.fillStyle = '#4a3a55'; ctx.font = '22px "Homemade Apple", cursive'; ctx.fillText('ship it ♡', 14, 52)
-      ctx.fillRect(14, 72, 150, 2); ctx.fillRect(14, 92, 110, 2)
+  // Pinned photos: [file, width, height, x, y, tilt, pin color, white border?]
+  const boardPhotos: [string, number, number, number, number, number, string, boolean][] = [
+    ['shebuilds-strip', 0.12, 0.37, 0.46, 2.2, -0.04, '#f06a8f', false], // a photobooth strip has its own border
+    ['hackathon', 0.27, 0.18, 0.74, 2.43, 0.03, '#7fb8f0', true],
+    ['habibverse-demo', 0.27, 0.18, 0.75, 2.0, -0.03, '#f5c64e', true],
+    ['presenting', 0.18, 0.21, 1.03, 2.39, -0.04, '#8fc98a', true],
+    ['group', 0.27, 0.18, 1.12, 1.99, 0.025, '#c9a6e8', true],
+  ]
+  boardPhotos.forEach(([file, w, h, x, y, tilt, pinColor, border], i) => {
+    const print = new THREE.Group()
+    if (border) {
+      const paper = box(w, h, 0.003, '#fbf8f3', { roughness: 0.6 })
+      paper.castShadow = false
+      print.add(paper)
+    }
+    const inset = border ? 0.014 : 0
+    const photo = new THREE.Mesh(new THREE.PlaneGeometry(w - inset * 2, h - inset * 2), photoMaterial(file))
+    photo.position.z = 0.002
+    print.add(photo)
+    print.position.set(x, y, BACK_Z + 0.037 + i * 0.0006)
+    print.rotation.z = tilt
+    corkBoard.add(print)
+    const pin = sphere(0.016, pinColor, { roughness: 0.3 })
+    pin.position.set(x - Math.sin(tilt) * h * 0.42, y + Math.cos(tilt) * h * 0.42, BACK_Z + 0.052)
+    corkBoard.add(pin)
+  })
+  // Two little notes on the right side
+  const boardNotes: { w: number; h: number; x: number; y: number; tilt: number; color: string; pin: string; draw: (ctx: CanvasRenderingContext2D) => void }[] = [
+    { w: 0.2, h: 0.14, x: 1.41, y: 2.44, tilt: -0.05, color: '#fbf6ee', pin: '#f06a8f', draw: (ctx) => {
+      ctx.fillStyle = '#4a3a55'; ctx.font = '20px "Homemade Apple", cursive'; ctx.fillText('ship it ♡', 12, 44)
+      ctx.fillRect(12, 64, 100, 2); ctx.fillRect(12, 82, 70, 2)
     } },
-    { w: 0.18, h: 0.22, dx: -0.06, dy: 0.12, tilt: 0.05, color: '#f7f5f1', pin: '#7fb8f0', draw: (ctx) => {
-      ctx.fillStyle = '#7d8a9a'; ctx.fillRect(12, 12, 104, 110)                                // a little photo
-      ctx.fillStyle = '#f6c37a'; ctx.beginPath(); ctx.arc(80, 45, 14, 0, Math.PI * 2); ctx.fill()
-      ctx.fillStyle = '#5b6b4d'; ctx.beginPath(); ctx.moveTo(12, 122); ctx.lineTo(60, 70); ctx.lineTo(116, 122); ctx.fill()
-    } },
-    { w: 0.22, h: 0.12, dx: 0.3, dy: 0.2, tilt: 0.08, color: '#f6d8e6', pin: '#f5c64e', draw: (ctx) => {
-      ctx.fillStyle = '#b4416f'; ctx.font = 'bold 18px ui-monospace, Menlo, monospace'; ctx.fillText('ADMIT ONE', 18, 44)
-      ctx.setLineDash([4, 4]); ctx.strokeStyle = '#b4416f'; ctx.strokeRect(6, 6, 140, 68)
-    } },
-    { w: 0.2, h: 0.2, dx: 0.32, dy: -0.15, tilt: -0.05, color: '#e3e9f7', pin: '#8fc98a', draw: (ctx) => {
-      ctx.fillStyle = '#3d4a6b'; ctx.font = '17px "Homemade Apple", cursive'
-      ;['to learn:', '- shaders', '- rust?'].forEach((line, i) => ctx.fillText(line, 12, 38 + i * 30))
-    } },
-    { w: 0.3, h: 0.16, dx: -0.3, dy: -0.18, tilt: 0.03, color: '#fff7d6', pin: '#c9a6e8', draw: (ctx) => {
-      ctx.fillStyle = '#6b5a2e'; ctx.font = '20px "Homemade Apple", cursive'; ctx.fillText('breathe. chai. code.', 12, 56)
+    { w: 0.19, h: 0.19, x: 1.41, y: 2.12, tilt: 0.04, color: '#e3e9f7', pin: '#f5c64e', draw: (ctx) => {
+      ctx.fillStyle = '#3d4a6b'; ctx.font = '16px "Homemade Apple", cursive'
+      ;['to learn:', '- shaders', '- rust?'].forEach((line, i) => ctx.fillText(line, 10, 34 + i * 28))
     } },
   ]
-  pinned.forEach((item, i) => {
+  boardNotes.forEach((note, i) => {
     const paper = new THREE.Mesh(
-      new THREE.PlaneGeometry(item.w, item.h),
+      new THREE.PlaneGeometry(note.w, note.h),
       new THREE.MeshStandardMaterial({
         roughness: 0.85,
-        map: canvasTexture(Math.round(item.w * 640), Math.round(item.h * 640), (ctx) => {
-          ctx.fillStyle = item.color
+        map: canvasTexture(Math.round(note.w * 640), Math.round(note.h * 640), (ctx) => {
+          ctx.fillStyle = note.color
           ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-          item.draw?.(ctx)
+          note.draw(ctx)
         }),
       }),
     )
-    paper.position.set(BOARD.x + item.dx, BOARD.y + item.dy, BACK_Z + 0.037 + i * 0.0006)
-    paper.rotation.z = item.tilt
+    paper.position.set(note.x, note.y, BACK_Z + 0.037 + (i + 6) * 0.0006)
+    paper.rotation.z = note.tilt
     corkBoard.add(paper)
-    const pin = sphere(0.016, item.pin, { roughness: 0.3 })
-    pin.position.set(BOARD.x + item.dx - Math.sin(item.tilt) * item.h * 0.4, BOARD.y + item.dy + Math.cos(item.tilt) * item.h * 0.4, BACK_Z + 0.05)
+    const pin = sphere(0.016, note.pin, { roughness: 0.3 })
+    pin.position.set(note.x - Math.sin(note.tilt) * note.h * 0.4, note.y + Math.cos(note.tilt) * note.h * 0.4, BACK_Z + 0.05)
     corkBoard.add(pin)
   })
   add(corkBoard)
 
   // ── Photo wall (clickable): real photos printed as instax-style polaroids
-  // — travel, my cat and food. Files: public/workspace/photos/
+  // — travel, my cat, food, and two of my projects on screen
   const polaroids = clickable('polaroids')
-  const photoLoader = new THREE.TextureLoader()
-  const PHOTO_DIR = import.meta.env.BASE_URL + 'workspace/photos/'
   // [file, 'P'ortrait or 'L'andscape, x, y, tilt]
   const photoWall: [string, 'P' | 'L', number, number, number][] = [
-    ['golden-gate', 'L', 1.93, 2.36, -0.04],
-    ['plane', 'P', 2.15, 2.34, 0.03],
-    ['cat', 'L', 2.37, 2.37, -0.02],
-    ['pizza', 'P', 2.6, 2.35, 0.04],
+    ['golden-gate', 'L', 1.93, 2.48, -0.04],
+    ['mountain', 'P', 2.16, 2.46, 0.03],
+    ['cat', 'L', 2.39, 2.49, -0.02],
+    ['toasty-code', 'P', 2.62, 2.47, 0.04],
+    ['budget-app', 'P', 2.02, 2.17, -0.03],
+    ['plane', 'P', 2.22, 2.16, 0.02],
+    ['pizza', 'P', 2.42, 2.18, -0.04],
   ]
   photoWall.forEach(([file, shape, x, y, tilt], i) => {
     const print = new THREE.Group()
@@ -394,9 +419,7 @@ export function buildRoom(): Room {
     const card = box(cardW, cardH, 0.004, '#f7f5f1', { roughness: 0.6 })
     card.castShadow = false
     print.add(card)
-    const texture = photoLoader.load(PHOTO_DIR + file + '.jpg')
-    texture.colorSpace = THREE.SRGBColorSpace
-    const photo = new THREE.Mesh(new THREE.PlaneGeometry(photoW, photoH), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45 }))
+    const photo = new THREE.Mesh(new THREE.PlaneGeometry(photoW, photoH), photoMaterial(file))
     photo.position.set(0, photoY, 0.0025)
     print.add(photo)
     print.position.set(x, y, BACK_Z + 0.004 + i * 0.0004) // a hair apart so overlaps don't flicker
@@ -404,7 +427,7 @@ export function buildRoom(): Room {
     polaroids.add(print)
   })
   // a little washi tape strip on a couple of them
-  for (const [x, y, tilt] of [[1.9, 2.45, 0.3], [2.6, 2.46, -0.25]]) {
+  for (const [x, y, tilt] of [[1.9, 2.57, 0.3], [2.62, 2.58, -0.25], [2.22, 2.27, 0.2]]) {
     const tape = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.02), new THREE.MeshStandardMaterial({ color: '#f6c6d8', transparent: true, opacity: 0.85, roughness: 0.7 }))
     tape.position.set(x, y, BACK_Z + 0.009)
     tape.rotation.z = tilt
