@@ -111,6 +111,7 @@ export type Room = {
   deskLampLight: THREE.PointLight
   deskLampGlow: THREE.MeshBasicMaterial
   toggleBlinds: () => void
+  setRecordPlaying: (on: boolean) => void
   tick: (time: number, still: boolean, camera?: THREE.Camera) => void // little animations: tea steam, spinning record, sparkles, blinds
   // Where the camera goes to look at each item.
   views: Record<string, { position: THREE.Vector3; target: THREE.Vector3 }>
@@ -1315,7 +1316,8 @@ export function buildRoom(): Room {
   alarm.rotation.y = 0.35
   cart.add(alarm)
 
-  const turntable = new THREE.Group()
+  // Record player (clickable): plays music (see music.ts); the arm swings on and the record spins
+  const turntable = clickable('record')
   const deck = soft(0.24, 0.045, 0.22, 0.02, '#8f7ae8')
   deck.position.y = 0.0225
   turntable.add(deck)
@@ -1332,13 +1334,16 @@ export function buildRoom(): Room {
   const armBase = cylinder(0.014, 0.016, 0.02, '#e8634f', 14)
   armBase.position.set(0.085, 0.055, -0.07)
   turntable.add(armBase)
-  turntable.add((() => {
-    const arm = tube([[0.085, 0.066, -0.07], [0.085, 0.07, 0.0], [0.05, 0.062, 0.04]], 0.006, '#e8634f')
-    return arm
-  })())
+  // The tonearm turns around its base: resting off the record, or swung onto it
+  const tonearm = new THREE.Group()
+  tonearm.position.set(0.085, 0, -0.07)
+  tonearm.add(tube([[0, 0.066, 0], [0, 0.07, 0.07], [-0.035, 0.062, 0.11]], 0.006, '#e8634f'))
   const tonearmHead = soft(0.022, 0.012, 0.03, 0.005, '#e8634f')
-  tonearmHead.position.set(0.045, 0.06, 0.045)
-  turntable.add(tonearmHead)
+  tonearmHead.position.set(-0.04, 0.06, 0.115)
+  tonearm.add(tonearmHead)
+  const ARM_REST = 0.25, ARM_PLAYING = -0.2 // off to the side / on the outer grooves
+  tonearm.rotation.y = ARM_REST
+  turntable.add(tonearm)
   const dial = cylinder(0.016, 0.016, 0.012, '#f5a640', 16)
   dial.position.set(0.085, 0.05, 0.07)
   turntable.add(dial)
@@ -1620,6 +1625,9 @@ export function buildRoom(): Room {
   // Little animations, called every frame from main.ts
   let lastTime = 0
   let lastCalendarCheck = -Infinity
+  let recordPlaying = false
+  let recordSpeed = 0
+  function setRecordPlaying(on: boolean) { recordPlaying = on }
   function tick(time: number, still: boolean, camera?: THREE.Camera) {
     const dt = Math.min(0.05, time - lastTime)
     lastTime = time
@@ -1633,7 +1641,10 @@ export function buildRoom(): Room {
       moon.intensity = 0.8 + eased * 2.2
     }
     if (still) return
-    record.rotation.y = -time * 1.2 // the record turns slowly
+    // Record player: the arm swings to its spot, the record spins up or slows down
+    tonearm.rotation.y += ((recordPlaying ? ARM_PLAYING : ARM_REST) - tonearm.rotation.y) * Math.min(1, dt * 3)
+    recordSpeed += ((recordPlaying ? 3.5 : 0) - recordSpeed) * Math.min(1, dt * 1.5)
+    record.rotation.y -= recordSpeed * dt
     steamMaterial.uniforms.uTime.value = time
     // the wisps always turn to face you (only around the up axis)
     if (camera) {
@@ -1646,6 +1657,6 @@ export function buildRoom(): Room {
   return {
     root, clickables, lampLight, lampGlow, candleLight, candleFlame,
     fairyLights, fairyBulbs, screenLight, screenMaterial, setClock, views,
-    deskLampLight, deskLampGlow, tick, toggleBlinds,
+    deskLampLight, deskLampGlow, tick, toggleBlinds, setRecordPlaying,
   }
 }

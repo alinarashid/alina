@@ -64,6 +64,11 @@ export const items: Record<string, Item> = {
     title: 'Everything within reach',
     text: 'Placeholder: a pink alarm clock (that’s your real time), a little record player, pencils, paints, sketchbooks and a plant. The essentials.',
   },
+  record: {
+    hint: 'play some music ♪',
+    title: 'Record player',
+    text: 'Cozy tunes, made in code.',
+  },
   tea: {
     hint: 'my tea',
     title: 'Chai break',

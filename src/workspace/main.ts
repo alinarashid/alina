@@ -18,6 +18,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { buildRoom, ROOM, ROOM_CENTER_X } from './room'
 import { buildTV, LED_ON, LED_OFF } from './tv'
+import { createRecordPlayer } from './music'
 import { items } from './items'
 import './workspace.css'
 
@@ -282,6 +283,8 @@ async function start() {
     flyTo(room.views.website, reducedMotion ? 0.2 : 1.2, () => { window.location.href = '/' })
   }
 
+  const recordPlayer = createRecordPlayer()
+
   function toggleDeskLamp() {
     deskLampOn = !deskLampOn
     room.deskLampLight.visible = deskLampOn
@@ -358,7 +361,9 @@ async function start() {
     document.body.style.cursor = group ? 'pointer' : ''
     tooltip.hidden = !group
     if (group) {
-      tooltip.textContent = items[group.userData.item]?.hint ?? ''
+      tooltip.textContent = group.userData.item === 'record' && recordPlayer.playing
+        ? 'stop the music ■'
+        : items[group.userData.item]?.hint ?? ''
       tooltip.style.transform = `translate(${event.clientX + 16}px, ${event.clientY + 16}px)`
     }
   })
@@ -376,6 +381,11 @@ async function start() {
     if (!group) return
     const key = group.userData.item as string
     if (key === 'monitor') { goToWebsite(); return }
+    if (key === 'record') { // music on/off, no card, the camera stays put
+      room.setRecordPlaying(recordPlayer.toggle())
+      tooltip.textContent = recordPlayer.playing ? 'stop the music ■' : 'play some music ♪'
+      return
+    }
     if (key === 'lamp') toggleLamp()
     if (key === 'candle') toggleCandle()
     if (key === 'lights') toggleFairy()
