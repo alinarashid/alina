@@ -1155,7 +1155,7 @@ export function buildRoom(): Room {
 
   // ── Books (clickable): standing in a neat row against the wall, spines out,
   // held up by a bookend. (Spine labels come later: see `spines`.)
-  const books = clickable('books')
+  const books = new THREE.Group() // not clickable yet: it gets a card once the book titles are in (was clickable('books'))
   const spines: { color: string; thickness: number; height: number }[] = [
     { color: '#7aa7ff', thickness: 0.045, height: 0.25 },
     { color: '#e88aa6', thickness: 0.06, height: 0.23 },

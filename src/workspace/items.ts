@@ -6,8 +6,8 @@
 // link = an optional button on the card. The keys (laptop, lamp, ...)
 // match the objects built in room.ts.
 //
-// Most of these are placeholder text for the prototype: replace them
-// with your own words.
+// To bring back the books card later: add a `books` entry here and change
+// `new THREE.Group()` back to `clickable('books')` in room.ts.
 // ─────────────────────────────────────────────────────────────
 
 export type Item = {
@@ -40,11 +40,7 @@ export const items: Record<string, Item> = {
     title: 'Setting the vibe',
     text: 'Rose garden right now, but I’m a sucker for anything cinnamon. Click to blow it out (or light it again).',
   },
-  books: {
-    hint: 'the books',
-    title: 'Reading & learning',
-    text: 'Placeholder: what you’re reading and learning right now.',
-  },
+
   polaroids: {
     hint: 'the photo wall',
     title: 'Little things I love',
