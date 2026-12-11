@@ -626,3 +626,30 @@ html.lens-active * {
   .piece__label { width: auto; }
   .gallery__home { position: relative; display: block; margin: 40px auto 0; bottom: auto; left: auto; }
 }
+
+/* ── "visit my work·space 🚀" (WarpButton.tsx) ── */
+.warp-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid var(--paper);
+  border-radius: 0;                      /* flat and square, like the gallery bar */
+  background: transparent;
+  color: var(--paper);
+  font: 700 0.8rem var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.warp-button:hover,
+.warp-button:focus-visible { background: var(--paper); color: var(--ink); }
+.warp-button:hover span { display: inline-block; animation: warp-wiggle 0.4s ease-in-out infinite alternate; }
+@keyframes warp-wiggle { from { transform: translate(0, 0) rotate(0deg); } to { transform: translate(3px, -2px) rotate(8deg); } }
+.gallery__warp { position: absolute; right: var(--edge); bottom: var(--edge); z-index: 2; }
+.gallery__end-warp { margin-top: 28px !important; font-size: 1.2rem; }
+.warp-button--big { margin-top: 10px; font-size: 0.95rem; min-height: 52px; padding: 0 22px; }
+@media (prefers-reduced-motion: reduce) { .warp-button:hover span { animation: none; } }

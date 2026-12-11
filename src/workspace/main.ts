@@ -21,6 +21,7 @@ import { buildTV, LED_ON, LED_OFF } from './tv'
 import { createRecordPlayer } from './music'
 import { buildSpace } from './space'
 import { runIntro } from './intro'
+import { arrive } from '../warp/warp'
 import { items } from './items'
 import './workspace.css'
 
@@ -47,6 +48,8 @@ const GO_OUTSIDE_AT = 4.85 // zooming out inside the room, past this → out thr
 const GO_INSIDE_AT = 6.4 // zooming in from outside, closer than this → back into the room
 
 async function start() {
+  // Came here by rocket (the portfolio's warp button)? Play the landing first.
+  arrive()
   // The welcome screen types itself out right away, while the room builds behind it
   runIntro(() => document.querySelector<HTMLCanvasElement>('#room')?.focus())
 

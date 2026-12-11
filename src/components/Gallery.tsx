@@ -19,6 +19,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ContactLinks } from './ContactLinks'
+import { WarpButton } from './WarpButton'
 import { TypedWelcome } from './TypedWelcome'
 import { categories, githubProfile, projects } from '../content/projects'
 
@@ -260,11 +261,16 @@ export function Gallery() {
             <p>That's the hall, for now.</p>
             <p className="gallery__end-title">Say hi.</p>
             <ContactLinks className="contact--big" />
+            <p className="gallery__end-warp">or come see where I make things:</p>
+            <WarpButton className="warp-button--big" />
           </div>
         </div>
 
         {/* Your links, at the right end of the top bar */}
         <ContactLinks className="contact--bar" />
+
+        {/* Bottom-right: the rocket ride to the 3D workspace */}
+        <WarpButton className="gallery__warp" />
 
         {/* Back home */}
         <button type="button" className="gallery__home" onClick={goHome}>
