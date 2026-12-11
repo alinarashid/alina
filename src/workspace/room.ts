@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // ─────────────────────────────────────────────────────────────
 // room.ts
 // Alina's real desk corner, at night, rebuilt out of simple shapes
@@ -373,25 +374,44 @@ export function buildRoom(): Room {
   })
   add(corkBoard)
 
-  // ── Polaroid grid (clickable): 3×3 instax prints ────────────
+  // ── Photo wall (clickable): real photos printed as instax-style polaroids
+  // — people close to me, my cat, travel and food. Files: public/workspace/photos/
   const polaroids = clickable('polaroids')
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      const x = 1.85 + col * 0.2
-      const y = 2.4 - row * 0.25
-      const card = box(0.14, 0.2, 0.004, '#f7f5f1', { roughness: 0.6 })
-      card.position.set(x, y, BACK_Z + 0.004)
-      card.castShadow = false
-      polaroids.add(card)
-      // The photo: a placeholder in black & white, like the real ones
-      const shade = 40 + Math.floor(random() * 80)
-      const photo = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.11, 0.13),
-        new THREE.MeshStandardMaterial({ color: new THREE.Color(`rgb(${shade},${shade},${shade})`), roughness: 0.5 }),
-      )
-      photo.position.set(x, y + 0.02, BACK_Z + 0.007)
-      polaroids.add(photo)
-    }
+  const photoLoader = new THREE.TextureLoader()
+  const PHOTO_DIR = import.meta.env.BASE_URL + 'workspace/photos/'
+  // [file, 'P'ortrait or 'L'andscape, x, y, tilt]
+  const photoWall: [string, 'P' | 'L', number, number, number][] = [
+    ['couple', 'P', 1.88, 2.47, -0.05],
+    ['cat', 'L', 2.13, 2.5, 0.04],
+    ['plane', 'P', 2.38, 2.46, -0.03],
+    ['golden-gate', 'L', 2.64, 2.49, 0.05],
+    ['sisters-cafe', 'L', 1.93, 2.22, 0.03],
+    ['pizza', 'P', 2.18, 2.2, -0.04],
+    ['dinner-instax', 'L', 2.44, 2.23, -0.02],
+  ]
+  photoWall.forEach(([file, shape, x, y, tilt], i) => {
+    const print = new THREE.Group()
+    const [cardW, cardH, photoW, photoH, photoY] = shape === 'P'
+      ? [0.15, 0.2, 0.12, 0.14, 0.02]    // tall instax: wider white strip at the bottom
+      : [0.21, 0.165, 0.18, 0.12, 0.012] // wide instax
+    const card = box(cardW, cardH, 0.004, '#f7f5f1', { roughness: 0.6 })
+    card.castShadow = false
+    print.add(card)
+    const texture = photoLoader.load(PHOTO_DIR + file + '.jpg')
+    texture.colorSpace = THREE.SRGBColorSpace
+    const photo = new THREE.Mesh(new THREE.PlaneGeometry(photoW, photoH), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45 }))
+    photo.position.set(0, photoY, 0.0025)
+    print.add(photo)
+    print.position.set(x, y, BACK_Z + 0.004 + i * 0.0004) // a hair apart so overlaps don't flicker
+    print.rotation.z = tilt
+    polaroids.add(print)
+  })
+  // a little washi tape strip on a couple of them
+  for (const [x, y, tilt] of [[1.88, 2.57, 0.3], [2.64, 2.58, -0.25], [2.18, 2.3, 0.2]]) {
+    const tape = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.02), new THREE.MeshStandardMaterial({ color: '#f6c6d8', transparent: true, opacity: 0.85, roughness: 0.7 }))
+    tape.position.set(x, y, BACK_Z + 0.009)
+    tape.rotation.z = tilt
+    polaroids.add(tape)
   }
   add(polaroids)
 
@@ -1308,7 +1328,7 @@ export function buildRoom(): Room {
     lamp: { position: v(3.5, 1.55, deskZ + 1.1), target: v(4.2, 1.2, BACK_Z + 0.5) },
     candle: { position: v(1.85, 1.4, deskZ + 0.95), target: v(2.02, 1.05, deskZ + 0.15) },
     books: { position: v(2.25, 1.4, deskZ + 0.95), target: v(2.25, 1.08, BACK_Z + 0.1) },
-    polaroids: { position: v(2.05, 2.15, BACK_Z + 1.3), target: v(2.05, 2.15, BACK_Z) },
+    polaroids: { position: v(2.26, 2.3, BACK_Z + 1.25), target: v(2.26, 2.3, BACK_Z) },
     board: { position: v(0.95, 2.2, BACK_Z + 1.5), target: v(0.95, 2.2, BACK_Z) },
     blinds: { position: v(2.9, 1.9, BACK_Z + 1.6), target: v(RIGHT_X, 1.95, BACK_Z + 1.05) },
     cart: { position: v(0.85, 1.35, BACK_Z + 1.75), target: v(1.3, 0.6, BACK_Z + 0.35) },

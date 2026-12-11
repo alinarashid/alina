@@ -45,9 +45,9 @@ export const items: Record<string, Item> = {
     text: 'Placeholder: what you’re reading and learning right now.',
   },
   polaroids: {
-    hint: 'the polaroids',
-    title: 'My people',
-    text: 'Placeholder: the polaroids on my wall. Your real photos can go in here.',
+    hint: 'the photo wall',
+    title: 'My people & places',
+    text: 'The people closest to me, my cat, trips I loved and food I made. Placeholder: add a line about each photo.',
   },
   board: {
     hint: 'the cork board',
