@@ -13,7 +13,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #141217; color: var(--paper); font-family: var(--font-ui); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0a1a; color: var(--paper); font-family: var(--font-ui); }
 #room { display: block; width: 100vw; height: 100vh; touch-action: none; opacity: 0; transition: opacity 0.8s; }
 .ready #room { opacity: 1; }
 

@@ -19,6 +19,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { buildRoom, ROOM, ROOM_CENTER_X } from './room'
 import { buildTV, LED_ON, LED_OFF } from './tv'
 import { createRecordPlayer } from './music'
+import { buildSpace } from './space'
 import { items } from './items'
 import './workspace.css'
 
@@ -69,8 +70,9 @@ async function start() {
   renderer.toneMappingExposure = 1.25
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#2b2531') // a dim mauve room around the TV
-  scene.fog = new THREE.Fog('#2b2531', 28, 60)
+  scene.background = new THREE.Color('#0b0a1a') // deep space (the sky dome in space.ts paints over this)
+  const { space, tick: tickSpace } = buildSpace()
+  scene.add(space)
 
   // On tall screens (phones), widen the view so the whole corner still fits:
   // keep the side-to-side view about the same as on a laptop, within limits.
@@ -90,18 +92,11 @@ async function start() {
   const room = buildRoom()
   scene.add(room.root)
 
-  // ── The TV the room lives in, sitting on a surface ──────────
+  // ── The TV the room lives in, floating in space ─────────────
   const { tv, bottom, powerButton, screenMaterial, ledMaterial, ledGlow } = buildTV(ROOM)
   tv.position.x = ROOM_CENTER_X // the screen lines up with the room's open front
   scene.add(tv)
-  const surface = new THREE.Mesh(
-    new THREE.PlaneGeometry(80, 80),
-    new THREE.MeshStandardMaterial({ color: '#7d5b88', roughness: 0.85 }),
-  )
-  surface.rotation.x = -Math.PI / 2
-  surface.position.y = bottom
-  surface.receiveShadow = true
-  scene.add(surface)
+  void bottom // (the TV used to sit on a surface at this height; now it floats)
   // A soft light from the front-left for the outside of the TV
   const keyLight = new THREE.DirectionalLight('#ffe6f3', 0.55)
   keyLight.position.set(-8, 10, 14)
@@ -458,6 +453,7 @@ async function start() {
       if (fairyOn) room.fairyLights.forEach((light, i) => (light.intensity = 2.2 + Math.sin(time * 1.3 + i) * 0.3))
     }
 
+    tickSpace(time, dt, camera, reducedMotion) // the sky follows the camera and drifts
     renderer.render(scene, camera)
   })
 
