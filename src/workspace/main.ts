@@ -422,7 +422,7 @@ async function start() {
 
     room.screenMaterial.uniforms.uTime.value = time
     screenMaterial.uniforms.uTime.value = time
-    room.tick(time, reducedMotion)
+    room.tick(time, reducedMotion, camera)
     updatePower(dt)
     // The cart clock: the visitor's real time, colon blinking once a second.
     const now = new Date()

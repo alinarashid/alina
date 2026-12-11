@@ -110,7 +110,7 @@ export type Room = {
   deskLampLight: THREE.PointLight
   deskLampGlow: THREE.MeshBasicMaterial
   toggleBlinds: () => void
-  tick: (time: number, still: boolean) => void // little animations: tea steam, spinning record, sparkles, blinds
+  tick: (time: number, still: boolean, camera?: THREE.Camera) => void // little animations: tea steam, spinning record, sparkles, blinds
   // Where the camera goes to look at each item.
   views: Record<string, { position: THREE.Vector3; target: THREE.Vector3 }>
 }
@@ -653,14 +653,50 @@ export function buildRoom(): Room {
   handle.rotation.z = -Math.PI / 2
   handle.position.set(0.055, 0.055, 0)
   tea.add(handle)
-  // Steam: soft see-through puffs that rise and fade (moved in tick)
-  const steamMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25, depthWrite: false })
-  const steam = [0, 1, 2, 3, 4].map((i) => {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), steamMaterial.clone())
-    puff.userData.offset = i / 5
-    tea.add(puff)
-    return puff
+  // Steam: three soft, wavy wisps rising out of the mug. Each wisp is a thin
+  // see-through strip; a shader bends it and fades its ends, and it turns
+  // to face the camera every frame (see tick).
+  const steamMaterial = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      attribute float aSeed;
+      varying vec2 vUv;
+      varying float vSeed;
+      void main() {
+        vUv = uv; vSeed = aSeed;
+        vec3 p = position;
+        // sway more the higher it goes, like warm air
+        p.x += sin(uv.y * 5.0 - uTime * 1.6 + aSeed * 6.0) * 0.018 * uv.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying float vSeed;
+      void main() {
+        float center = 0.5 + sin(vUv.y * 7.0 - uTime * 2.0 + vSeed * 4.0) * 0.12;
+        float width = mix(0.08, 0.28, vUv.y);                        // thin at the cup, wider as it rises
+        float wisp = smoothstep(width, 0.0, abs(vUv.x - center));
+        float fade = smoothstep(0.0, 0.15, vUv.y) * smoothstep(1.0, 0.45, vUv.y); // soft at both ends
+        float flicker = 0.75 + 0.25 * sin(uTime * 1.3 + vSeed * 10.0 + vUv.y * 3.0);
+        gl_FragColor = vec4(1.0, 1.0, 1.0, wisp * fade * flicker * 0.65);
+      }
+    `,
   })
+  const steam = new THREE.Group()
+  ;[[-0.012, 0.0], [0.014, 0.4], [0.0, 0.8]].forEach(([dx, seed]) => {
+    const geometry = new THREE.PlaneGeometry(0.06, 0.2, 1, 16)
+    geometry.translate(dx, 0.1, 0)
+    geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(new Array(geometry.attributes.position.count).fill(seed), 1))
+    steam.add(new THREE.Mesh(geometry, steamMaterial))
+  })
+  steam.position.y = 0.1
+  tea.add(steam)
   tea.position.set(2.45, onDesk + 0.009, deskZ + 0.22)
   tea.rotation.y = 0.6
   add(tea)
@@ -706,15 +742,27 @@ export function buildRoom(): Room {
   add(deskLamp)
 
   // Pink pen cup with pens, little white card holder (back of the desk, by the laptop)
-  const penCup = cylinder(0.045, 0.045, 0.12, COLORS.pink, 20, { roughness: 0.6 })
-  penCup.position.set(2.66, onDesk + 0.06, BACK_Z + 0.14)
-  root.add(penCup)
-  ;['#c6f36b', '#1c1c20', '#7aa7ff', '#f5c96b'].forEach((color, i) => {
-    const pen = cylinder(0.007, 0.007, 0.17, color, 6)
-    pen.position.set(2.66 + (i - 1.5) * 0.015, onDesk + 0.12, BACK_Z + 0.14 + (i % 2) * 0.012)
-    pen.rotation.z = (i - 1.5) * 0.12
-    root.add(pen)
+  const penCup = new THREE.Group()
+  const cupBody = lathe([[0, 0], [0.042, 0], [0.046, 0.006], [0.046, 0.11], [0.042, 0.115], [0.038, 0.11], [0.038, 0.008], [0, 0.008]], COLORS.pink, { side: THREE.DoubleSide })
+  penCup.add(cupBody)
+  // Pens and pencils standing in the cup, each leaning outward a little, like a bouquet
+  ;['#c6f36b', '#1c1c20', '#7aa7ff', '#f5c96b', '#f06a8f', '#ffffff', '#c9a6e8'].forEach((color, i, all) => {
+    const angle = (i / all.length) * Math.PI * 2
+    const lean = 0.22 + (i % 3) * 0.06
+    const length = 0.15 + (i % 2) * 0.03
+    const pen = new THREE.Group()
+    const shaft = cylinder(0.006, 0.006, length, color, 8, { roughness: 0.5 })
+    shaft.position.y = length / 2
+    pen.add(shaft)
+    const tip = cylinder(0.0065, 0.0065, 0.012, i % 2 ? '#2a2a2e' : '#f3e1c6', 8)
+    tip.position.y = length + 0.006
+    pen.add(tip)
+    pen.position.set(Math.cos(angle) * 0.018, 0.01, Math.sin(angle) * 0.018) // feet near the middle...
+    pen.rotation.set(Math.sin(angle) * lean, 0, -Math.cos(angle) * lean)    // ...tops tipped outward
+    penCup.add(pen)
   })
+  penCup.position.set(2.66, onDesk, BACK_Z + 0.14)
+  root.add(penCup)
   const holder = box(0.09, 0.09, 0.07, '#f4f2f0', { roughness: 0.4 })
   holder.position.set(2.82, onDesk + 0.045, BACK_Z + 0.13)
   root.add(holder)
@@ -819,7 +867,11 @@ export function buildRoom(): Room {
     cart.add(wheel)
   }
   // On top: a soft pink alarm clock (real time) and a little purple record player
-  const cartTop = trayY[2] + 0.007 // floor of the top tray
+  // A wooden slab resting on the top tray, so the clock and record player sit up high
+  const slab = soft(cartW - 0.005, 0.024, cartD + 0.02, 0.008, '#c9a27a', { roughness: 0.55 })
+  slab.position.y = trayY[2] + TRAY_DEPTH + 0.023
+  cart.add(slab)
+  const cartTop = slab.position.y + 0.012 // top of the slab
   const alarm = new THREE.Group()
   const alarmBody = soft(0.2, 0.12, 0.07, 0.03, '#ec8a9c')
   alarmBody.position.y = 0.075
@@ -937,26 +989,58 @@ export function buildRoom(): Room {
     pan.rotation.y = 0.1
     cart.add(pan)
   })
-  const pot = cylinder(0.045, 0.036, 0.07, '#f3efe9', 16, { roughness: 0.6 })
-  pot.position.set(0.17, trayY[1] + 0.042, -0.08)
-  cart.add(pot)
-  // Trailing plant: little leaves along a few vines spilling over the front edge
-  const leafGeometry = new THREE.SphereGeometry(0.018, 8, 6)
-  const leafMaterial = new THREE.MeshStandardMaterial({ color: '#6fa05e', roughness: 0.6 })
-  for (let vine = 0; vine < 5; vine++) {
-    const dir = -0.6 + vine * 0.35
-    for (let k = 0; k < 9; k++) {
-      const t = k / 8
+  // A woven planter in the front corner, with the plant growing out of it:
+  // vines rise from the soil, arch over the tray's lip and hang down the front.
+  const weave = canvasTexture(128, 64, (ctx) => {
+    ctx.fillStyle = '#d7b98e'; ctx.fillRect(0, 0, 128, 64)
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) {
+      ctx.fillStyle = (x + y) % 2 ? '#c4a073' : '#e3c9a2'
+      ctx.fillRect(x * 8, y * 8, 8, 8)
+    }
+  })
+  const planterAt = new THREE.Vector3(0.16, trayY[1] + 0.007, 0.07)
+  const planter = solid(new THREE.CylinderGeometry(0.06, 0.05, 0.085, 20, 1, true), '#d7b98e', { roughness: 0.9, map: weave, side: THREE.DoubleSide })
+  planter.position.set(planterAt.x, planterAt.y + 0.0425, planterAt.z)
+  cart.add(planter)
+  const planterRim = solid(new THREE.TorusGeometry(0.06, 0.006, 6, 24), '#c4a073', { roughness: 0.9 })
+  planterRim.rotation.x = Math.PI / 2
+  planterRim.position.set(planterAt.x, planterAt.y + 0.085, planterAt.z)
+  cart.add(planterRim)
+  const soil = cylinder(0.056, 0.056, 0.006, '#5a3f2c', 20, { roughness: 1 })
+  soil.position.set(planterAt.x, planterAt.y + 0.075, planterAt.z)
+  cart.add(soil)
+  const vineMaterial = new THREE.MeshStandardMaterial({ color: '#5f8f4e', roughness: 0.7 })
+  const leafMaterial = new THREE.MeshStandardMaterial({ color: '#6fa05e', roughness: 0.6, side: THREE.DoubleSide })
+  const leafShape = new THREE.Shape() // a little heart-shaped leaf
+  leafShape.moveTo(0, 0)
+  leafShape.bezierCurveTo(0.014, 0.004, 0.02, 0.022, 0, 0.036)
+  leafShape.bezierCurveTo(-0.02, 0.022, -0.014, 0.004, 0, 0)
+  const leafGeometry = new THREE.ShapeGeometry(leafShape, 6)
+  const soilTop = planterAt.y + 0.08
+  const lipY = trayY[1] + TRAY_DEPTH + 0.015
+  ;[-0.9, -0.35, 0.15, 0.6, 1.1].forEach((dir, vine) => {
+    // where this vine goes: up out of the soil, over the lip, then down
+    const out = new THREE.Vector3(Math.sin(dir), 0, Math.cos(dir)) // outward, mostly toward the front
+    const toEdge = Math.min(0.2, (cartD / 2 - planterAt.z) / Math.max(0.3, out.z) + 0.01)
+    const hang = 0.08 + (vine % 3) * 0.06
+    const points = [
+      new THREE.Vector3(planterAt.x, soilTop, planterAt.z),
+      new THREE.Vector3(planterAt.x + out.x * 0.03, soilTop + 0.045, planterAt.z + out.z * 0.03),
+      new THREE.Vector3(planterAt.x + out.x * toEdge * 0.7, lipY + 0.02, planterAt.z + out.z * toEdge * 0.7),
+      new THREE.Vector3(planterAt.x + out.x * (toEdge + 0.02), lipY - 0.01, planterAt.z + out.z * (toEdge + 0.02)),
+      new THREE.Vector3(planterAt.x + out.x * (toEdge + 0.035), lipY - hang, planterAt.z + out.z * (toEdge + 0.035)),
+    ]
+    const path = new THREE.CatmullRomCurve3(points)
+    cart.add(new THREE.Mesh(new THREE.TubeGeometry(path, 24, 0.0022, 5), vineMaterial))
+    for (let k = 1; k <= 9; k++) {
+      const t = k / 10
       const leaf = new THREE.Mesh(leafGeometry, leafMaterial)
-      leaf.scale.set(1, 0.45, 1.5)
-      const out = Math.min(t * 0.32, 0.22)                          // reaches out to the tray edge...
-      const drop = Math.max(0, t * 0.32 - 0.22) * 2.2               // ...then hangs down over it
-      leaf.position.set(0.17 + Math.sin(dir) * out, trayY[1] + 0.09 + (1 - t) * 0.03 - drop, -0.08 + Math.cos(dir) * out)
-      leaf.rotation.set(random() * 1.5, random() * 3, random() * 1.5)
+      leaf.position.copy(path.getPointAt(t))
+      leaf.rotation.set(random() * 0.8 - 0.4 + (t > 0.6 ? 1.2 : 0), dir + (k % 2 ? 0.9 : -0.9), random() * 0.6 - 0.3)
       leaf.castShadow = true
       cart.add(leaf)
     }
-  }
+  })
   // Bottom tray: sketchbooks and a little woven basket
   ;[['#f2b8d4', 0.012], ['#8fc0c8', 0.024], ['#f6efe2', 0.012]].forEach(([color, h], i) => {
     const book = soft(0.24, h as number, 0.17, 0.004, color as string, { roughness: 0.7 })
@@ -964,18 +1048,9 @@ export function buildRoom(): Room {
     book.rotation.y = (i - 1) * 0.08
     cart.add(book)
   })
-  const basket = solid(new THREE.CylinderGeometry(0.075, 0.065, 0.085, 20, 4), '#d7b98e', {
-    roughness: 0.9,
-    map: canvasTexture(128, 64, (ctx) => { // woven look: alternating little bars
-      ctx.fillStyle = '#d7b98e'; ctx.fillRect(0, 0, 128, 64)
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) {
-        ctx.fillStyle = (x + y) % 2 ? '#c4a073' : '#e3c9a2'
-        ctx.fillRect(x * 8, y * 8, 8, 8)
-      }
-    }),
-  })
-  basket.position.set(0.15, trayY[0] + 0.05, 0.0)
-  cart.add(basket)
+  const box2 = soft(0.13, 0.07, 0.11, 0.01, '#f6d8e6', { roughness: 0.6 }) // a little pink box of washi tape
+  box2.position.set(0.15, trayY[0] + 0.043, 0.0)
+  cart.add(box2)
   cart.position.set(1.3, 0, BACK_Z + 0.35)
   add(cart)
 
@@ -1002,28 +1077,29 @@ export function buildRoom(): Room {
     arm.position.set(side * 0.3, 0.37, 0.01)
     armchair.add(arm)
   }
-  // The blanket: over the top of the right arm, hanging down the outside, with a fringe
-  const CREAM = '#efe4cf'
-  const throwTop = soft(0.2, 0.03, 0.34, 0.014, CREAM, { roughness: 0.95 })
-  throwTop.position.set(0.31, 0.535, 0.06)
-  armchair.add(throwTop)
-  const throwSide = soft(0.03, 0.24, 0.34, 0.014, CREAM, { roughness: 0.95 })
-  throwSide.position.set(0.39, 0.42, 0.06)
-  armchair.add(throwSide)
-  for (let i = 0; i < 7; i++) {
-    const tassel = cylinder(0.011, 0.008, 0.06, CREAM, 6, { roughness: 0.95 })
-    tassel.position.set(0.395, 0.27, -0.09 + i * 0.05)
-    armchair.add(tassel)
+  // A plump cushion leaning against the back
+  const cushionShape = new RoundedBoxGeometry(0.3, 0.3, 0.11, 6, 0.05)
+  const pos = cushionShape.attributes.position
+  for (let i = 0; i < pos.count; i++) { // puff the middle out, pinch the corners in: a real pillow shape
+    const x = pos.getX(i) / 0.15, y = pos.getY(i) / 0.15
+    const puff = (1 - x * x) * (1 - y * y)
+    pos.setZ(i, pos.getZ(i) * (0.35 + puff * 1.1))
   }
+  cushionShape.computeVertexNormals()
+  const pillow = solid(cushionShape, '#f4c7cf', { roughness: 0.85 })
+  pillow.position.set(0.06, 0.53, -0.1)
+  pillow.rotation.set(-0.3, 0.12, 0.08)
+  armchair.add(pillow)
   armchair.position.set(0.72, 0, 0.55)
   armchair.rotation.y = 0.55 // turned a little toward the desk
   add(armchair)
 
-  // ── Black office chair ──────────────────────────────────────
+  // ── Office chair: soft and rounded, backrest reclined a little ──
   const chair = new THREE.Group()
+  const CHAIR = '#2b2a30'
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2
-    const spoke = box(0.32, 0.035, 0.05, COLORS.black)
+    const spoke = soft(0.32, 0.035, 0.05, 0.016, COLORS.black, { roughness: 0.5 })
     spoke.position.set(Math.cos(a) * 0.16, 0.08, Math.sin(a) * 0.16)
     spoke.rotation.y = -a
     chair.add(spoke)
@@ -1031,21 +1107,28 @@ export function buildRoom(): Room {
     caster.position.set(Math.cos(a) * 0.32, 0.035, Math.sin(a) * 0.32)
     chair.add(caster)
   }
-  const post = cylinder(0.025, 0.025, 0.35, '#2a2a2e', 10, { metalness: 0.5 })
+  const post = cylinder(0.025, 0.025, 0.35, '#3a3a40', 12, { metalness: 0.4, roughness: 0.4 })
   post.position.y = 0.27
   chair.add(post)
-  const seat = box(0.5, 0.08, 0.48, COLORS.black, { roughness: 0.6 })
-  seat.position.y = 0.48
+  const seat = soft(0.5, 0.09, 0.48, 0.045, CHAIR, { roughness: 0.75 })
+  seat.position.y = 0.485
   chair.add(seat)
-  const backrest = box(0.46, 0.62, 0.05, '#232328', { roughness: 0.9 })
-  backrest.position.set(0, 0.88, 0.26)
-  backrest.rotation.x = -0.12
-  chair.add(backrest)
+  // The backrest pivots at its bottom edge so it leans back (away from the desk)
+  const backPivot = new THREE.Group()
+  backPivot.position.set(0, 0.54, 0.22)
+  backPivot.rotation.x = 0.2
+  const backrest = soft(0.46, 0.6, 0.07, 0.035, CHAIR, { roughness: 0.75 })
+  backrest.position.set(0, 0.33, 0.02)
+  backPivot.add(backrest)
+  const backSpine = soft(0.06, 0.12, 0.04, 0.015, COLORS.black, { roughness: 0.5 }) // the bracket joining back and seat
+  backSpine.position.set(0, 0.02, 0.03)
+  backPivot.add(backSpine)
+  chair.add(backPivot)
   for (const x of [-0.27, 0.27]) {
-    const armPost = box(0.03, 0.2, 0.04, COLORS.black)
+    const armPost = soft(0.035, 0.2, 0.045, 0.014, COLORS.black, { roughness: 0.5 })
     armPost.position.set(x, 0.6, 0.06)
     chair.add(armPost)
-    const armPad = box(0.07, 0.025, 0.24, COLORS.black)
+    const armPad = soft(0.075, 0.035, 0.25, 0.016, CHAIR, { roughness: 0.7 })
     armPad.position.set(x, 0.71, 0.02)
     chair.add(armPad)
   }
@@ -1053,6 +1136,40 @@ export function buildRoom(): Room {
   chair.rotation.y = -0.4
   root.add(chair)
 
+  // ── A big indoor plant in the back corner, next to the cart ──
+  const floorPlant = new THREE.Group()
+  const bigPot = lathe([[0, 0], [0.12, 0], [0.135, 0.02], [0.15, 0.25], [0.155, 0.27], [0.14, 0.275], [0.135, 0.255], [0, 0.255]], '#e9ddd0', { roughness: 0.55 })
+  floorPlant.add(bigPot)
+  const dirt = cylinder(0.135, 0.135, 0.01, '#5a3f2c', 24, { roughness: 1 })
+  dirt.position.y = 0.262 // sits just above the pot's inner floor
+  floorPlant.add(dirt)
+  // Big, soft, heart-shaped leaves on long stems, fanning out in every direction
+  const bigLeafShape = new THREE.Shape()
+  bigLeafShape.moveTo(0, 0)
+  bigLeafShape.bezierCurveTo(0.09, 0.0, 0.13, 0.12, 0.0, 0.26)
+  bigLeafShape.bezierCurveTo(-0.13, 0.12, -0.09, 0.0, 0, 0)
+  const bigLeafGeometry = new THREE.ShapeGeometry(bigLeafShape, 10)
+  const bigLeafMaterial = new THREE.MeshStandardMaterial({ color: '#4f8a4a', roughness: 0.55, side: THREE.DoubleSide })
+  const stemMaterial = new THREE.MeshStandardMaterial({ color: '#5f8f4e', roughness: 0.7 })
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4                                   // spread around the pot (golden-angle steps)
+    const reach = 0.12 + (i % 4) * 0.06
+    const height = 0.55 + ((i * 7) % 5) * 0.12
+    const tip = new THREE.Vector3(Math.cos(a) * reach, height, Math.sin(a) * reach)
+    const stem = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(a) * 0.02, 0.25, Math.sin(a) * 0.02),
+      new THREE.Vector3(Math.cos(a) * reach * 0.3, 0.25 + (height - 0.25) * 0.6, Math.sin(a) * reach * 0.3),
+      tip,
+    ])
+    floorPlant.add(new THREE.Mesh(new THREE.TubeGeometry(stem, 12, 0.006, 5), stemMaterial))
+    const leaf = new THREE.Mesh(bigLeafGeometry, bigLeafMaterial)
+    leaf.position.copy(tip)
+    leaf.rotation.set(-0.6 - (i % 3) * 0.25, -Math.PI / 2 - a, 0, 'YXZ') // tipped outward, facing away from the middle
+    leaf.castShadow = true
+    floorPlant.add(leaf)
+  }
+  floorPlant.position.set(0.55, 0, BACK_Z + 0.33)
+  root.add(floorPlant)
 
   // ── Camera spots for each item (position, and what to look at) ──
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -1075,7 +1192,7 @@ export function buildRoom(): Room {
 
   // Little animations, called every frame from main.ts
   let lastTime = 0
-  function tick(time: number, still: boolean) {
+  function tick(time: number, still: boolean, camera?: THREE.Camera) {
     const dt = Math.min(0.05, time - lastTime)
     lastTime = time
     // Blinds glide toward open/closed (instantly for reduced motion)
@@ -1087,11 +1204,12 @@ export function buildRoom(): Room {
     }
     if (still) return
     record.rotation.y = -time * 1.2 // the record turns slowly
-    for (const puff of steam) {
-      const t = (time * 0.35 + puff.userData.offset) % 1 // 0 → 1, then starts again
-      puff.position.set(Math.sin(t * 6 + puff.userData.offset * 9) * 0.012, 0.11 + t * 0.16, Math.cos(t * 5) * 0.006)
-      puff.scale.setScalar(0.7 + t * 1.6)
-      ;(puff.material as THREE.MeshBasicMaterial).opacity = 0.28 * Math.sin(t * Math.PI)
+    steamMaterial.uniforms.uTime.value = time
+    // the wisps always turn to face you (only around the up axis)
+    if (camera) {
+      const here = steam.getWorldPosition(new THREE.Vector3())
+      const parentTurn = tea.rotation.y
+      steam.rotation.y = Math.atan2(camera.position.x - here.x, camera.position.z - here.z) - parentTurn
     }
   }
 
