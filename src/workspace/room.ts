@@ -537,8 +537,9 @@ export function buildRoom(): Room {
     ['pizza', 'P', 2.42, 2.18, -0.04],
     ['cat-upside-down', 'P', 2.63, 2.17, 0.03],
   ]
+  const photoViews: Room['views'] = {} // filled in below: one camera spot per photo
   photoWall.forEach(([file, shape, x, y, tilt], i) => {
-    const print = new THREE.Group()
+    const print = clickable('photo:' + file) // each print opens on its own, with a caption (items.ts)
     const [cardW, cardH, photoW, photoH, photoY] = shape === 'P'
       ? [0.15, 0.2, 0.12, 0.14, 0.02]    // tall instax: wider white strip at the bottom
       : [0.21, 0.165, 0.18, 0.12, 0.012] // wide instax
@@ -551,6 +552,10 @@ export function buildRoom(): Room {
     print.position.set(x, y, BACK_Z + 0.004 + i * 0.0004) // a hair apart so overlaps don't flicker
     print.rotation.z = tilt
     polaroids.add(print)
+    photoViews['photo:' + file] = {
+      position: new THREE.Vector3(x - 0.05, y + 0.02, BACK_Z + 0.75),
+      target: new THREE.Vector3(x, y, BACK_Z),
+    }
   })
   // a little washi tape strip on a couple of them
   for (const [x, y, tilt] of [[1.9, 2.57, 0.3], [2.62, 2.58, -0.25], [2.22, 2.27, 0.2]]) {
@@ -1613,6 +1618,7 @@ export function buildRoom(): Room {
     books: { position: v(2.25, 1.4, deskZ + 0.95), target: v(2.25, 1.08, BACK_Z + 0.1) },
     polaroids: { position: v(2.26, 2.3, BACK_Z + 1.25), target: v(2.26, 2.3, BACK_Z) },
     board: { position: v(1.0, 2.2, BACK_Z + 1.7), target: v(1.0, 2.2, BACK_Z) },
+    ...photoViews,
     blinds: { position: v(2.9, 1.9, BACK_Z + 1.6), target: v(RIGHT_X, 1.95, BACK_Z + 1.05) },
     cart: { position: v(0.85, 1.35, BACK_Z + 1.75), target: v(1.3, 0.6, BACK_Z + 0.35) },
     website: { position: v(3.6, 1.46, BACK_Z + 0.6), target: v(3.62, 1.46, BACK_Z + 0.2) }, // right up to the monitor

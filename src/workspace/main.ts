@@ -165,6 +165,7 @@ async function start() {
   const cardTitle = card.querySelector<HTMLElement>('.card__title')!
   const cardText = card.querySelector<HTMLElement>('.card__text')!
   const cardLink = card.querySelector<HTMLAnchorElement>('.card__link')!
+  const cardPhoto = card.querySelector<HTMLImageElement>('.card__photo')!
   let openKey: string | null = null
 
   function openItem(key: string) {
@@ -173,6 +174,11 @@ async function start() {
     openKey = key
     cardTitle.textContent = item.title
     cardText.textContent = item.text
+    cardPhoto.hidden = !item.photo
+    if (item.photo) {
+      cardPhoto.src = import.meta.env.BASE_URL + 'workspace/photos/' + item.photo + '.jpg'
+      cardPhoto.alt = item.title
+    }
     cardLink.hidden = !item.link
     if (item.link) {
       cardLink.textContent = `${item.link.label} ↗`
