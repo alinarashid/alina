@@ -375,19 +375,16 @@ export function buildRoom(): Room {
   add(corkBoard)
 
   // ── Photo wall (clickable): real photos printed as instax-style polaroids
-  // — people close to me, my cat, travel and food. Files: public/workspace/photos/
+  // — travel, my cat and food. Files: public/workspace/photos/
   const polaroids = clickable('polaroids')
   const photoLoader = new THREE.TextureLoader()
   const PHOTO_DIR = import.meta.env.BASE_URL + 'workspace/photos/'
   // [file, 'P'ortrait or 'L'andscape, x, y, tilt]
   const photoWall: [string, 'P' | 'L', number, number, number][] = [
-    ['couple', 'P', 1.88, 2.47, -0.05],
-    ['cat', 'L', 2.13, 2.5, 0.04],
-    ['plane', 'P', 2.38, 2.46, -0.03],
-    ['golden-gate', 'L', 2.64, 2.49, 0.05],
-    ['sisters-cafe', 'L', 1.93, 2.22, 0.03],
-    ['pizza', 'P', 2.18, 2.2, -0.04],
-    ['dinner-instax', 'L', 2.44, 2.23, -0.02],
+    ['golden-gate', 'L', 1.93, 2.36, -0.04],
+    ['plane', 'P', 2.15, 2.34, 0.03],
+    ['cat', 'L', 2.37, 2.37, -0.02],
+    ['pizza', 'P', 2.6, 2.35, 0.04],
   ]
   photoWall.forEach(([file, shape, x, y, tilt], i) => {
     const print = new THREE.Group()
@@ -407,7 +404,7 @@ export function buildRoom(): Room {
     polaroids.add(print)
   })
   // a little washi tape strip on a couple of them
-  for (const [x, y, tilt] of [[1.88, 2.57, 0.3], [2.64, 2.58, -0.25], [2.18, 2.3, 0.2]]) {
+  for (const [x, y, tilt] of [[1.9, 2.45, 0.3], [2.6, 2.46, -0.25]]) {
     const tape = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.02), new THREE.MeshStandardMaterial({ color: '#f6c6d8', transparent: true, opacity: 0.85, roughness: 0.7 }))
     tape.position.set(x, y, BACK_Z + 0.009)
     tape.rotation.z = tilt
