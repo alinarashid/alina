@@ -399,7 +399,8 @@ export function buildRoom(): Room {
   add(corkBoard)
 
   // ── Photo wall (clickable): real photos printed as instax-style polaroids
-  // — travel, my cat, food, and two of my projects on screen
+  // — travel, my cat, food, and two of my projects on screen. The photos
+  // themselves have an instax film look baked in (soft, faded, a little grain).
   const polaroids = clickable('polaroids')
   // [file, 'P'ortrait or 'L'andscape, x, y, tilt]
   const photoWall: [string, 'P' | 'L', number, number, number][] = [
@@ -410,6 +411,7 @@ export function buildRoom(): Room {
     ['budget-app', 'P', 2.02, 2.17, -0.03],
     ['plane', 'P', 2.22, 2.16, 0.02],
     ['pizza', 'P', 2.42, 2.18, -0.04],
+    ['cat-upside-down', 'P', 2.63, 2.17, 0.03],
   ]
   photoWall.forEach(([file, shape, x, y, tilt], i) => {
     const print = new THREE.Group()
@@ -434,6 +436,126 @@ export function buildRoom(): Room {
     polaroids.add(tape)
   }
   add(polaroids)
+
+  // ── Wall decor: framed prints and a real-month calendar (our own drawings) ──
+  // A canvas picture behind glass in a thin frame, hung on a wall.
+  function framedPrint(w: number, h: number, frameColor: string, draw: (ctx: CanvasRenderingContext2D, cw: number, ch: number) => void) {
+    const group = new THREE.Group()
+    const frame = soft(w + 0.04, h + 0.04, 0.025, 0.008, frameColor, { roughness: 0.5 })
+    group.add(frame)
+    const art = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshStandardMaterial({ roughness: 0.35, map: canvasTexture(Math.round(w * 1400), Math.round(h * 1400), (ctx) => draw(ctx, ctx.canvas.width, ctx.canvas.height)) }),
+    )
+    art.position.z = 0.0135
+    group.add(art)
+    return group
+  }
+
+  // "good things happen here": pink with a dotted sage border, above the monitor
+  const goodThings = framedPrint(0.44, 0.32, '#f3ede4', (ctx, cw, ch) => {
+    ctx.fillStyle = '#fbeee6'; ctx.fillRect(0, 0, cw, ch)
+    ctx.fillStyle = '#f4b8c4'
+    ctx.beginPath(); ctx.roundRect(cw * 0.09, ch * 0.12, cw * 0.82, ch * 0.76, 26); ctx.fill()
+    ctx.fillStyle = '#8fa88a' // little dots all the way round
+    for (let i = 0; i < 26; i++) {
+      const t = i / 26
+      for (const [x, y] of [[cw * (0.05 + t * 0.9), ch * 0.05], [cw * (0.05 + t * 0.9), ch * 0.95]]) { ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill() }
+      if (i < 18) for (const [x, y] of [[cw * 0.035, ch * (0.1 + (i / 18) * 0.8)], [cw * 0.965, ch * (0.1 + (i / 18) * 0.8)]]) { ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill() }
+    }
+    ctx.fillStyle = '#d9412f'
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.font = `${ch * 0.17}px Pacifico, cursive`
+    ctx.fillText('good things', cw / 2, ch * 0.4)
+    ctx.fillText('happen here', cw / 2, ch * 0.62)
+    ctx.font = `${ch * 0.09}px sans-serif`
+    ctx.fillText('♡', cw * 0.83, ch * 0.78)
+  })
+  goodThings.position.set(3.62, 2.3, BACK_Z + 0.015)
+  goodThings.rotation.z = -0.015
+  add(goodThings)
+
+  // Gratitude print: sage with a cream arch, on the wall above the armchair
+  const grateful = framedPrint(0.3, 0.42, '#e2c9a3', (ctx, cw, ch) => {
+    for (let x = 0; x < cw; x += 16) { ctx.fillStyle = (x / 16) % 2 ? '#eef0ea' : '#dfe6dc'; ctx.fillRect(x, 0, 16, ch) } // soft stripes
+    ctx.fillStyle = '#9db592' // an arch window shape
+    ctx.beginPath()
+    ctx.moveTo(cw * 0.14, ch * 0.88); ctx.lineTo(cw * 0.14, ch * 0.42)
+    ctx.arc(cw / 2, ch * 0.42, cw * 0.36, Math.PI, 0); ctx.lineTo(cw * 0.86, ch * 0.88); ctx.closePath(); ctx.fill()
+    ctx.fillStyle = '#fbe9ec'
+    ctx.beginPath()
+    ctx.moveTo(cw * 0.2, ch * 0.84); ctx.lineTo(cw * 0.2, ch * 0.43)
+    ctx.arc(cw / 2, ch * 0.43, cw * 0.3, Math.PI, 0); ctx.lineTo(cw * 0.8, ch * 0.84); ctx.closePath(); ctx.fill()
+    ctx.fillStyle = '#c8473a'
+    ctx.textAlign = 'center'
+    ctx.font = `${cw * 0.072}px "Homemade Apple", cursive`
+    ;['grateful for', 'small things,', 'big things,', '& everything', 'in between.'].forEach((line, i) => ctx.fillText(line, cw / 2, ch * (0.36 + i * 0.1)))
+  })
+  grateful.rotation.y = Math.PI / 2 // facing into the room from the left wall
+  grateful.position.set(LEFT_X + 0.015, 1.5, 0.55)
+  add(grateful)
+
+  // Hanging calendar: a cute picture on top, this month's days below, today circled.
+  const now = new Date()
+  const calendarTexture = canvasTexture(420, 600, (ctx) => {
+    ctx.fillStyle = '#fbf6ee'; ctx.fillRect(0, 0, 420, 600)
+    // the picture: a steaming chai cup and a little flower sprig on pink stripes
+    for (let x = 0; x < 420; x += 28) { ctx.fillStyle = (x / 28) % 2 ? '#f8d7df' : '#fbe9ec'; ctx.fillRect(x, 24, 28, 236) }
+    ctx.fillStyle = '#f1ddb8'
+    ctx.beginPath(); ctx.roundRect(130, 120, 130, 110, [0, 0, 40, 40]); ctx.fill()
+    ctx.lineWidth = 14; ctx.strokeStyle = '#f1ddb8'
+    ctx.beginPath(); ctx.arc(268, 170, 26, -Math.PI / 2, Math.PI / 2); ctx.stroke()
+    ctx.fillStyle = '#b07a4f'; ctx.beginPath(); ctx.ellipse(195, 124, 60, 10, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 5; ctx.lineCap = 'round'
+    for (const x of [170, 200, 230]) { ctx.beginPath(); ctx.moveTo(x, 104); ctx.bezierCurveTo(x - 14, 84, x + 14, 70, x, 50); ctx.stroke() }
+    ctx.fillStyle = '#e8634f'; ctx.font = '34px sans-serif'; ctx.fillText('♡', 300, 92)
+    ctx.strokeStyle = '#6fa05e'; ctx.lineWidth = 4
+    ctx.beginPath(); ctx.moveTo(70, 235); ctx.quadraticCurveTo(76, 170, 96, 130); ctx.stroke()
+    for (const [x, y, c] of [[96, 126, '#f5c64e'], [78, 160, '#f2a3c8'], [86, 196, '#7aa7ff']] as const) {
+      ctx.fillStyle = c; for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 7, y + Math.sin(a) * 7, 6, 0, Math.PI * 2); ctx.fill() }
+    }
+    // month name + the grid of days (Monday first)
+    const monthName = now.toLocaleString('en-US', { month: 'long' }).toUpperCase()
+    ctx.fillStyle = '#d9412f'; ctx.font = '700 34px "Inter Tight", system-ui, sans-serif'; ctx.textAlign = 'left'
+    ctx.fillText(monthName, 28, 312)
+    ctx.textAlign = 'right'; ctx.fillText(String(now.getFullYear()), 392, 312)
+    ctx.textAlign = 'center'; ctx.font = '700 18px "Inter Tight", system-ui, sans-serif'; ctx.fillStyle = '#8a6f74'
+    ;['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((d, i) => ctx.fillText(d, 50 + i * 53, 352))
+    const firstDay = (new Date(now.getFullYear(), now.getMonth(), 1).getDay() + 6) % 7
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+    ctx.font = '600 20px "Inter Tight", system-ui, sans-serif'
+    for (let day = 1; day <= daysInMonth; day++) {
+      const cell = firstDay + day - 1
+      const x = 50 + (cell % 7) * 53, y = 392 + Math.floor(cell / 7) * 40
+      if (day === now.getDate()) { // today, circled in red pen
+        ctx.strokeStyle = '#d9412f'; ctx.lineWidth = 3
+        ctx.beginPath(); ctx.ellipse(x, y - 7, 21, 17, -0.2, 0, Math.PI * 2); ctx.stroke()
+      }
+      ctx.fillStyle = '#4a3a3f'
+      ctx.fillText(String(day), x, y)
+    }
+  })
+  const calendar = new THREE.Group()
+  const calendarPaper = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.4), new THREE.MeshStandardMaterial({ map: calendarTexture, roughness: 0.8 }))
+  calendar.add(calendarPaper)
+  for (let k = 0; k < 9; k++) { // the wire binding along the top
+    const loop = solid(new THREE.TorusGeometry(0.008, 0.0016, 6, 12), '#b9bcc4', { metalness: 0.6, roughness: 0.3 })
+    loop.position.set(-0.1 + k * 0.025, 0.2, 0.002)
+    loop.rotation.y = Math.PI / 2
+    calendar.add(loop)
+  }
+  const nail = sphere(0.008, '#d8d4cc')
+  nail.position.set(0, 0.235, 0.004)
+  calendar.add(nail)
+  for (const side of [-1, 1]) { // the little string from the binding up to the nail
+    const string = box(0.0015, 0.05, 0.0015, '#d9cfc4')
+    string.position.set(side * 0.025, 0.215, 0.004)
+    string.rotation.z = side * 0.9
+    calendar.add(string)
+  }
+  calendar.position.set(3.0, 2.28, BACK_Z + 0.006)
+  calendar.rotation.z = 0.02
+  add(calendar)
 
   // ── The desk: white, glossy, with solid side panels ────────
   const deskWidth = DESK.right - DESK.left
