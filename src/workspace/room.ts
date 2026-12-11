@@ -477,14 +477,14 @@ export function buildRoom(): Room {
   const curve = 0.5                   // how much of a circle (radians) the screen wraps
   const radius = 1.1 / curve
   const screen = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, 0.46, 40, 1, true, Math.PI - curve / 2, curve),
+    new THREE.CylinderGeometry(radius, radius, 0.5, 40, 1, true, Math.PI - curve / 2, curve),
     screenMaterial,
   )
   screen.position.z = radius - 0.02
   monitor.add(screen)
   // Bezel: a thick, soft-edged curved slab behind the screen (an arc shape, extruded upward)
   const arc = new THREE.Shape()
-  const span = curve / 2 + 0.03, inner = radius + 0.02, outer = radius + 0.05
+  const span = curve / 2 + 0.002, inner = radius + 0.02, outer = radius + 0.05 // only a thin border shows
   for (let k = 0; k <= 30; k++) {
     const a = Math.PI - span + (2 * span * k) / 30
     k === 0 ? arc.moveTo(inner * Math.sin(a), -inner * Math.cos(a)) : arc.lineTo(inner * Math.sin(a), -inner * Math.cos(a))
@@ -512,32 +512,58 @@ export function buildRoom(): Room {
   monitor.add(screenLight)
   add(monitor)
 
-  // Rows of soft keys, drawn as one "instanced" mesh per color (fast)
-  function keyRows(rows: number[][], keySize: number, gap: number, dark: (row: number, col: number, count: number) => boolean) {
+  // Rows of soft keys, drawn as one "instanced" mesh per color (fast), with
+  // their letters printed on a see-through sheet lying on top of the keys.
+  // Returns the group plus its width and depth, so the case can fit around it.
+  function keyRows(rows: number[][], labels: string[][], keySize: number, gap: number, dark: (row: number, col: number, count: number) => boolean) {
     const light: THREE.Matrix4[] = [], darkKeys: THREE.Matrix4[] = []
     const width = Math.max(...rows.map((row) => row.reduce((sum, w) => sum + w * keySize + gap, -gap)))
+    const depth = rows.length * (keySize + gap) - gap
+    const keyHeight = keySize * 0.45
+    const PX = 2400 // canvas pixels per meter for the legends
+    const legends = document.createElement('canvas')
+    legends.width = Math.ceil(width * PX)
+    legends.height = Math.ceil(depth * PX)
+    const ctx = legends.getContext('2d')!
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
     rows.forEach((row, r) => {
       let x = -width / 2
+      const z = -depth / 2 + keySize / 2 + r * (keySize + gap)
       row.forEach((w, c) => {
         const keyWidth = w * keySize + (w - 1) * gap
         const matrix = new THREE.Matrix4().compose(
-          new THREE.Vector3(x + keyWidth / 2, 0, -((rows.length - 1) / 2) * (keySize + gap) + r * (keySize + gap)),
+          new THREE.Vector3(x + keyWidth / 2, 0, z),
           new THREE.Quaternion(),
           new THREE.Vector3(keyWidth / keySize, 1, 1),
         )
-        ;(dark(r, c, row.length) ? darkKeys : light).push(matrix)
+        const isDark = dark(r, c, row.length)
+        ;(isDark ? darkKeys : light).push(matrix)
+        const label = labels[r]?.[c] ?? ''
+        if (label) {
+          ctx.fillStyle = isDark ? '#f3ece4' : '#5a4a40'
+          ctx.font = `600 ${label.length > 2 ? 15 : 22}px "Inter Tight", system-ui, sans-serif`
+          ctx.fillText(label, (x + keyWidth / 2 + width / 2) * PX, (z + depth / 2) * PX)
+        }
         x += keyWidth + gap
       })
     })
     const group = new THREE.Group()
-    const geometry = new RoundedBoxGeometry(keySize, keySize * 0.45, keySize, 2, keySize * 0.22)
+    const geometry = new RoundedBoxGeometry(keySize, keyHeight, keySize, 2, keySize * 0.22)
     for (const [list, color] of [[light, KEY_LIGHT], [darkKeys, KEY_DARK]] as const) {
       const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.6 }), list.length)
       list.forEach((m, i) => mesh.setMatrixAt(i, m))
       mesh.castShadow = true
       group.add(mesh)
     }
-    return group
+    const legendTexture = new THREE.CanvasTexture(legends)
+    legendTexture.colorSpace = THREE.SRGBColorSpace
+    legendTexture.anisotropy = 4
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), new THREE.MeshStandardMaterial({ map: legendTexture, transparent: true, roughness: 0.6, depthWrite: false }))
+    sheet.rotation.x = -Math.PI / 2
+    sheet.position.y = keyHeight / 2 + 0.0004
+    group.add(sheet)
+    return { group, width, depth }
   }
   // A compact 75% layout: widths in "keys" (1 = a normal key)
   const layout = [
@@ -547,17 +573,24 @@ export function buildRoom(): Room {
     [2.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.75, 1, 1],
     [1.25, 1.25, 1.25, 6.25, 1, 1, 1, 1, 1, 1],
   ]
+  const labels = [
+    ['esc', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 'del', 'home'],
+    ['tab', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '[', ']', '\\', 'pgup'],
+    ['caps', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', "'", 'return', 'pgdn'],
+    ['shift', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/', 'shift', '↑', 'end'],
+    ['ctrl', 'opt', 'cmd', '', 'cmd', 'fn', 'ctrl', '←', '↓', '→'],
+  ]
   const modifier = (r: number, c: number, count: number) =>
     c === 0 || c >= count - (r === 4 ? 6 : 1) || (r === 0 && c === count - 2) || (r === 4 && c < 3)
 
   // Keyboard
   const keyboard = new THREE.Group()
-  const keyboardCase = soft(0.5, 0.032, 0.17, 0.012, TECH, { roughness: 0.55 })
+  const keyboardKeys = keyRows(layout, labels, 0.026, 0.004, modifier)
+  const keyboardCase = soft(keyboardKeys.width + 0.03, 0.032, keyboardKeys.depth + 0.03, 0.012, TECH, { roughness: 0.55 }) // keys + a thin rim all round
   keyboardCase.position.y = 0.016
   keyboard.add(keyboardCase)
-  const keyboardKeys = keyRows(layout, 0.028, 0.004, modifier)
-  keyboardKeys.position.y = 0.038
-  keyboard.add(keyboardKeys)
+  keyboardKeys.group.position.y = 0.032 + 0.004 // just sitting on the case
+  keyboard.add(keyboardKeys.group)
   keyboard.position.set(3.55, onDesk, deskZ + 0.0)
   keyboard.rotation.x = 0.03 // a gentle typing tilt
   root.add(keyboard)
@@ -571,9 +604,13 @@ export function buildRoom(): Room {
   const base = soft(0.5, 0.022, 0.35, 0.01, TECH, { roughness: 0.55 })
   base.position.y = 0.011
   laptop.add(base)
-  const laptopKeys = keyRows(layout.slice(0, 4).concat([[1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25]]), 0.026, 0.004, modifier)
-  laptopKeys.position.set(0, 0.025, -0.06)
-  laptop.add(laptopKeys)
+  const laptopKeys = keyRows(
+    layout.slice(0, 4).concat([[1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25]]),
+    labels.slice(0, 4).concat([['fn', 'ctrl', 'opt', '', 'cmd', 'opt', '←']]),
+    0.022, 0.0035, modifier,
+  )
+  laptopKeys.group.position.set(0, 0.022 + 0.004, -0.06) // fits inside the 0.5 wide base
+  laptop.add(laptopKeys.group)
   const trackpad = soft(0.15, 0.004, 0.08, 0.003, '#4a3d37', { roughness: 0.4 })
   trackpad.position.set(0, 0.023, 0.12)
   laptop.add(trackpad)
@@ -738,7 +775,7 @@ export function buildRoom(): Room {
   shade.rotation.z = -0.75 // opening points down and to the left, toward the books and the candle
   deskLamp.add(shade)
   deskLamp.position.set(1.9, onDesk, BACK_Z + 0.17) // left end of the desk
-  deskLamp.rotation.y = Math.PI - 0.35 // facing into the desk
+  deskLamp.rotation.y = 2.0 // shade faces the front of the desk, clear of the books
   add(deskLamp)
 
   // Pink pen cup with pens, little white card holder (back of the desk, by the laptop)
@@ -748,7 +785,7 @@ export function buildRoom(): Room {
   // Pens and pencils standing in the cup, each leaning outward a little, like a bouquet
   ;['#c6f36b', '#1c1c20', '#7aa7ff', '#f5c96b', '#f06a8f', '#ffffff', '#c9a6e8'].forEach((color, i, all) => {
     const angle = (i / all.length) * Math.PI * 2
-    const lean = 0.22 + (i % 3) * 0.06
+    const lean = 0.08 + (i % 3) * 0.05 // small enough to stay inside the cup's walls
     const length = 0.15 + (i % 2) * 0.03
     const pen = new THREE.Group()
     const shaft = cylinder(0.006, 0.006, length, color, 8, { roughness: 0.5 })
@@ -757,7 +794,7 @@ export function buildRoom(): Room {
     const tip = cylinder(0.0065, 0.0065, 0.012, i % 2 ? '#2a2a2e' : '#f3e1c6', 8)
     tip.position.y = length + 0.006
     pen.add(tip)
-    pen.position.set(Math.cos(angle) * 0.018, 0.01, Math.sin(angle) * 0.018) // feet near the middle...
+    pen.position.set(Math.cos(angle) * 0.012, 0.009, Math.sin(angle) * 0.012) // feet near the middle...
     pen.rotation.set(Math.sin(angle) * lean, 0, -Math.cos(angle) * lean)    // ...tops tipped outward
     penCup.add(pen)
   })
@@ -1143,28 +1180,67 @@ export function buildRoom(): Room {
   const dirt = cylinder(0.135, 0.135, 0.01, '#5a3f2c', 24, { roughness: 1 })
   dirt.position.y = 0.262 // sits just above the pot's inner floor
   floorPlant.add(dirt)
-  // Big, soft, heart-shaped leaves on long stems, fanning out in every direction
-  const bigLeafShape = new THREE.Shape()
-  bigLeafShape.moveTo(0, 0)
-  bigLeafShape.bezierCurveTo(0.09, 0.0, 0.13, 0.12, 0.0, 0.26)
-  bigLeafShape.bezierCurveTo(-0.13, 0.12, -0.09, 0.0, 0, 0)
-  const bigLeafGeometry = new THREE.ShapeGeometry(bigLeafShape, 10)
-  const bigLeafMaterial = new THREE.MeshStandardMaterial({ color: '#4f8a4a', roughness: 0.55, side: THREE.DoubleSide })
+  // Big leaves on long stems, arching out like a fountain. Each leaf is a
+  // soft, pointed oval, folded a little along its middle vein and drooping
+  // toward its tip; its texture draws the vein and side veins.
+  const leafTexture = canvasTexture(128, 256, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 128, 0)
+    g.addColorStop(0, '#3f7a3d'); g.addColorStop(0.5, '#5b9a52'); g.addColorStop(1, '#3f7a3d')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 128, 256)
+    ctx.strokeStyle = 'rgba(200,230,170,0.75)'
+    ctx.lineWidth = 4
+    ctx.beginPath(); ctx.moveTo(64, 256); ctx.lineTo(64, 0); ctx.stroke() // middle vein
+    ctx.lineWidth = 1.5
+    ctx.strokeStyle = 'rgba(200,230,170,0.35)'
+    for (let y = 230; y > 20; y -= 24) { // side veins
+      ctx.beginPath(); ctx.moveTo(64, y); ctx.quadraticCurveTo(88, y - 14, 124, y - 34); ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(64, y); ctx.quadraticCurveTo(40, y - 14, 4, y - 34); ctx.stroke()
+    }
+  })
+  const bigLeafMaterial = new THREE.MeshStandardMaterial({ map: leafTexture, roughness: 0.5, side: THREE.DoubleSide })
   const stemMaterial = new THREE.MeshStandardMaterial({ color: '#5f8f4e', roughness: 0.7 })
-  for (let i = 0; i < 11; i++) {
+  function makeLeaf(length: number, width: number, droop: number) {
+    const N = 14
+    const positions: number[] = [], uvs: number[] = [], index: number[] = []
+    for (let i = 0; i <= N; i++) {
+      const t = i / N
+      const half = width * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.75) / 2 // round base, pointed tip
+      const y = -droop * t * t * length            // drooping toward the tip
+      const z = t * length
+      const fold = half * 0.35                      // edges lift a little: a soft V along the vein
+      positions.push(-half, y + fold, z, 0, y, z, half, y + fold, z)
+      uvs.push(0, t, 0.5, t, 1, t)
+      if (i < N) {
+        const a = i * 3
+        index.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5)
+      }
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    geometry.setIndex(index)
+    geometry.computeVertexNormals()
+    return geometry
+  }
+  for (let i = 0; i < 14; i++) {
     const a = i * 2.4                                   // spread around the pot (golden-angle steps)
-    const reach = 0.12 + (i % 4) * 0.06
-    const height = 0.55 + ((i * 7) % 5) * 0.12
-    const tip = new THREE.Vector3(Math.cos(a) * reach, height, Math.sin(a) * reach)
+    const ring = i / 13                                 // 0 = middle (tall, upright) → 1 = outside (low, arching)
+    const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a))
+    const height = 0.95 - ring * 0.4 + ((i * 7) % 3) * 0.04
+    const reach = 0.04 + ring * 0.2
+    const tip = new THREE.Vector3(out.x * reach, height, out.z * reach)
     const stem = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(Math.cos(a) * 0.02, 0.25, Math.sin(a) * 0.02),
-      new THREE.Vector3(Math.cos(a) * reach * 0.3, 0.25 + (height - 0.25) * 0.6, Math.sin(a) * reach * 0.3),
+      new THREE.Vector3(out.x * 0.015, 0.26, out.z * 0.015),
+      new THREE.Vector3(out.x * reach * 0.3, 0.26 + (height - 0.26) * 0.6, out.z * reach * 0.3),
       tip,
     ])
     floorPlant.add(new THREE.Mesh(new THREE.TubeGeometry(stem, 12, 0.006, 5), stemMaterial))
-    const leaf = new THREE.Mesh(bigLeafGeometry, bigLeafMaterial)
+    const length = 0.26 + (1 - ring) * 0.06
+    const leaf = new THREE.Mesh(makeLeaf(length, length * 0.48, 0.25 + ring * 0.35), bigLeafMaterial)
     leaf.position.copy(tip)
-    leaf.rotation.set(-0.6 - (i % 3) * 0.25, -Math.PI / 2 - a, 0, 'YXZ') // tipped outward, facing away from the middle
+    const rise = 1.1 - ring * 0.9                       // inner leaves point up, outer ones lean out
+    leaf.lookAt(tip.clone().add(out.clone().multiplyScalar(Math.cos(rise))).add(new THREE.Vector3(0, Math.sin(rise), 0)))
     leaf.castShadow = true
     floorPlant.add(leaf)
   }
