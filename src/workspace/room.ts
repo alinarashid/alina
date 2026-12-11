@@ -475,7 +475,7 @@ export function buildRoom(): Room {
     `,
   })
   const curve = 0.5                   // how much of a circle (radians) the screen wraps
-  const radius = 1.1 / curve
+  const radius = 1.0 / curve
   const screen = new THREE.Mesh(
     new THREE.CylinderGeometry(radius, radius, 0.5, 40, 1, true, Math.PI - curve / 2, curve),
     screenMaterial,
@@ -484,7 +484,7 @@ export function buildRoom(): Room {
   monitor.add(screen)
   // Bezel: a thick, soft-edged curved slab behind the screen (an arc shape, extruded upward)
   const arc = new THREE.Shape()
-  const span = curve / 2 + 0.002, inner = radius + 0.02, outer = radius + 0.05 // only a thin border shows
+  const span = curve / 2 + 0.002, inner = radius + 0.012, outer = radius + 0.032 // a slim body, only a thin border shows
   for (let k = 0; k <= 30; k++) {
     const a = Math.PI - span + (2 * span * k) / 30
     k === 0 ? arc.moveTo(inner * Math.sin(a), -inner * Math.cos(a)) : arc.lineTo(inner * Math.sin(a), -inner * Math.cos(a))
@@ -493,19 +493,19 @@ export function buildRoom(): Room {
     const a = Math.PI - span + (2 * span * k) / 30
     arc.lineTo(outer * Math.sin(a), -outer * Math.cos(a))
   }
-  const bezelGeometry = new THREE.ExtrudeGeometry(arc, { depth: 0.5, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 5, curveSegments: 4 })
+  const bezelGeometry = new THREE.ExtrudeGeometry(arc, { depth: 0.5, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 4, curveSegments: 4 })
   bezelGeometry.rotateX(-Math.PI / 2)
   const bezel = solid(bezelGeometry, TECH, { roughness: 0.55 })
   bezel.position.set(0, -0.25, radius - 0.02)
   monitor.add(bezel)
-  const neck = soft(0.17, 0.3, 0.035, 0.015, TECH, { roughness: 0.55 })
-  neck.position.set(0, -0.36, -0.09)
+  const neck = soft(0.12, 0.3, 0.02, 0.009, TECH, { roughness: 0.5 })
+  neck.position.set(0, -0.36, -0.07)
   neck.rotation.x = -0.12
   monitor.add(neck)
-  const stand = soft(0.42, 0.03, 0.24, 0.014, TECH, { roughness: 0.55 })
-  stand.position.set(0, -0.495, -0.04)
+  const stand = soft(0.34, 0.016, 0.2, 0.008, TECH, { roughness: 0.5 })
+  stand.position.set(0, -0.502, -0.04)
   monitor.add(stand)
-  monitor.position.set(3.55, onDesk + 0.51, BACK_Z + 0.22)
+  monitor.position.set(3.62, onDesk + 0.51, BACK_Z + 0.2)
   monitor.rotation.y = -0.08
   const screenLight = new THREE.PointLight('#c9b8ff', 1.0, 2.2, 2)
   screenLight.position.set(0, 0, 0.35)
@@ -519,7 +519,7 @@ export function buildRoom(): Room {
     const light: THREE.Matrix4[] = [], darkKeys: THREE.Matrix4[] = []
     const width = Math.max(...rows.map((row) => row.reduce((sum, w) => sum + w * keySize + gap, -gap)))
     const depth = rows.length * (keySize + gap) - gap
-    const keyHeight = keySize * 0.45
+    const keyHeight = keySize * 0.35 // low-profile keys
     const PX = 2400 // canvas pixels per meter for the legends
     const legends = document.createElement('canvas')
     legends.width = Math.ceil(width * PX)
@@ -586,33 +586,57 @@ export function buildRoom(): Room {
   // Keyboard
   const keyboard = new THREE.Group()
   const keyboardKeys = keyRows(layout, labels, 0.026, 0.004, modifier)
-  const keyboardCase = soft(keyboardKeys.width + 0.03, 0.032, keyboardKeys.depth + 0.03, 0.012, TECH, { roughness: 0.55 }) // keys + a thin rim all round
-  keyboardCase.position.y = 0.016
+  const keyboardCase = soft(keyboardKeys.width + 0.024, 0.02, keyboardKeys.depth + 0.024, 0.008, TECH, { roughness: 0.5 }) // keys + a thin rim all round
+  keyboardCase.position.y = 0.01
   keyboard.add(keyboardCase)
-  keyboardKeys.group.position.y = 0.032 + 0.004 // just sitting on the case
+  keyboardKeys.group.position.y = 0.02 + 0.003 // just sitting on the case
   keyboard.add(keyboardKeys.group)
-  keyboard.position.set(3.55, onDesk, deskZ + 0.0)
+  keyboard.position.set(3.6, onDesk, deskZ + 0.0)
   keyboard.rotation.x = 0.03 // a gentle typing tilt
   root.add(keyboard)
-  const mouse = sphere(0.045, TECH, { roughness: 0.45 })
-  mouse.scale.set(0.8, 0.45, 1.2)
-  mouse.position.set(3.98, onDesk + 0.02, deskZ + 0.14)
+  // Mouse: a soft dome with two buttons (split down the middle) and a scroll wheel
+  const mouse = new THREE.Group()
+  const mouseShape = new THREE.SphereGeometry(0.05, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2) // top half of a ball
+  // The button lines are drawn onto the shell: one down the middle of the front
+  // (between left and right click) and one across where the buttons end.
+  // (u = around the mouse, 0.75 is the front; v = from the top down to the edge)
+  const mouseSkin = canvasTexture(256, 128, (ctx) => {
+    ctx.fillStyle = '#3b302b'
+    ctx.fillRect(0, 0, 256, 128)
+    ctx.strokeStyle = '#1c1512'
+    ctx.lineWidth = 2.5
+    ctx.beginPath(); ctx.moveTo(192, 34); ctx.lineTo(192, 128); ctx.stroke()   // middle seam
+    ctx.beginPath(); ctx.moveTo(128, 34); ctx.lineTo(256, 34); ctx.stroke()    // end of the buttons
+  })
+  const mouseBody = solid(mouseShape, '#ffffff', { roughness: 0.6, map: mouseSkin })
+  mouseBody.scale.set(0.62, 0.42, 1.05)
+  mouse.add(mouseBody)
+  const mouseBase = cylinder(0.05, 0.05, 0.004, '#2a221e', 32)
+  mouseBase.scale.set(0.62, 1, 1.05)
+  mouseBase.position.y = 0.002
+  mouse.add(mouseBase)
+  const wheel = cylinder(0.0055, 0.0055, 0.004, '#d9cfc4', 16, { roughness: 0.5 })
+  wheel.rotation.z = Math.PI / 2 // rolls front to back
+  wheel.position.set(0, 0.0185, -0.014)
+  mouse.add(wheel)
+  mouse.position.set(4.0, onDesk, deskZ + 0.12)
+  mouse.rotation.y = -0.12
   root.add(mouse)
 
   // ── Laptop (clickable): open, showing a terminal ────────────
   const laptop = clickable('laptop')
-  const base = soft(0.5, 0.022, 0.35, 0.01, TECH, { roughness: 0.55 })
-  base.position.y = 0.011
+  const base = soft(0.46, 0.013, 0.32, 0.006, TECH, { roughness: 0.5 })
+  base.position.y = 0.0065
   laptop.add(base)
   const laptopKeys = keyRows(
     layout.slice(0, 4).concat([[1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25]]),
     labels.slice(0, 4).concat([['fn', 'ctrl', 'opt', '', 'cmd', 'opt', '←']]),
-    0.022, 0.0035, modifier,
+    0.02, 0.003, modifier,
   )
-  laptopKeys.group.position.set(0, 0.022 + 0.004, -0.06) // fits inside the 0.5 wide base
+  laptopKeys.group.position.set(0, 0.013 + 0.0005, -0.055) // fits inside the base
   laptop.add(laptopKeys.group)
   const trackpad = soft(0.15, 0.004, 0.08, 0.003, '#4a3d37', { roughness: 0.4 })
-  trackpad.position.set(0, 0.023, 0.12)
+  trackpad.position.set(0, 0.0135, 0.105)
   laptop.add(trackpad)
   const screenTexture = canvasTexture(512, 320, (ctx) => {
     ctx.fillStyle = '#0b0c0a'
@@ -631,18 +655,18 @@ export function buildRoom(): Room {
     ctx.fillRect(20, 44 + 6 * 42 - 20, 13, 24)
   })
   const lid = new THREE.Group()
-  const lidBack = soft(0.5, 0.34, 0.016, 0.014, TECH, { roughness: 0.55 }) // thick, soft bezel all round
-  lidBack.position.y = 0.17
+  const lidBack = soft(0.46, 0.3, 0.009, 0.006, TECH, { roughness: 0.5 }) // slim lid, thin bezel
+  lidBack.position.y = 0.15
   lid.add(lidBack)
-  const laptopScreen = glow(new THREE.PlaneGeometry(0.44, 0.27), '#ffffff')
+  const laptopScreen = glow(new THREE.PlaneGeometry(0.43, 0.27), '#ffffff')
   ;(laptopScreen.material as THREE.MeshBasicMaterial).map = screenTexture
-  laptopScreen.position.set(0, 0.175, 0.0085)
+  laptopScreen.position.set(0, 0.152, 0.005)
   lid.add(laptopScreen)
-  lid.position.set(0, 0.02, -0.17)
+  lid.position.set(0, 0.012, -0.158)
   lid.rotation.x = -0.28
   laptop.add(lid)
-  laptop.position.set(2.95, onDesk, deskZ + 0.1)
-  laptop.rotation.y = 0.15
+  laptop.position.set(2.82, onDesk, deskZ + 0.13) // left of the monitor, clear of it
+  laptop.rotation.y = 0.2
   add(laptop)
 
   // ── Mushroom lamp (clickable): switches on and off ──────────
@@ -800,8 +824,29 @@ export function buildRoom(): Room {
   })
   penCup.position.set(2.66, onDesk, BACK_Z + 0.14)
   root.add(penCup)
-  const holder = box(0.09, 0.09, 0.07, '#f4f2f0', { roughness: 0.4 })
-  holder.position.set(2.82, onDesk + 0.045, BACK_Z + 0.13)
+  const holder = new THREE.Group()
+  holder.add(lathe([[0, 0], [0.036, 0], [0.04, 0.006], [0.04, 0.09], [0.036, 0.095], [0.032, 0.09], [0.032, 0.008], [0, 0.008]], '#f4efe8', { side: THREE.DoubleSide }))
+  // a few things standing in it: two paintbrushes and a little ruler
+  ;[['#c9a27a', 0.16, 0.1, 0.3], ['#e8634f', 0.14, -0.12, 1.8]].forEach(([color, length, lean, turn]) => {
+    const brush = new THREE.Group()
+    const handle = cylinder(0.005, 0.0035, length as number, color as string, 8)
+    handle.position.y = (length as number) / 2
+    brush.add(handle)
+    const ferrule = cylinder(0.0045, 0.0045, 0.014, '#c9ccd2', 8, { metalness: 0.6, roughness: 0.3 })
+    ferrule.position.y = (length as number) + 0.007
+    brush.add(ferrule)
+    const bristles = cylinder(0.004, 0.0015, 0.016, '#2a221e', 8)
+    bristles.position.y = (length as number) + 0.022
+    brush.add(bristles)
+    brush.position.set(Math.cos(turn as number) * 0.01, 0.008, Math.sin(turn as number) * 0.01)
+    brush.rotation.set(Math.sin(turn as number) * (lean as number), 0, -Math.cos(turn as number) * (lean as number))
+    holder.add(brush)
+  })
+  const ruler = soft(0.022, 0.15, 0.003, 0.001, '#f5c96b', { roughness: 0.5 })
+  ruler.position.set(-0.008, 0.08, 0.008)
+  ruler.rotation.z = 0.12
+  holder.add(ruler)
+  holder.position.set(2.78, onDesk, BACK_Z + 0.12)
   root.add(holder)
 
   // ── Books (clickable): standing in a neat row against the wall, spines out,
@@ -922,9 +967,6 @@ export function buildRoom(): Room {
     bell.position.set(x * 0.95, 0.137, 0)
     alarm.add(bell)
   }
-  const carry = solid(new THREE.TorusGeometry(0.065, 0.01, 8, 24, Math.PI), '#5d6274', { roughness: 0.5 })
-  carry.position.y = 0.14
-  alarm.add(carry)
   // The clock face shows the visitor's real time (main.ts redraws it):
   // chunky seven-segment digits on a soft white screen.
   const clockCanvas = document.createElement('canvas')
@@ -1055,11 +1097,11 @@ export function buildRoom(): Room {
   const leafGeometry = new THREE.ShapeGeometry(leafShape, 6)
   const soilTop = planterAt.y + 0.08
   const lipY = trayY[1] + TRAY_DEPTH + 0.015
-  ;[-0.9, -0.35, 0.15, 0.6, 1.1].forEach((dir, vine) => {
+  ;[-1.3, -0.95, -0.6, -0.25, 0.1, 0.4, 0.7, 1.0, 1.35].forEach((dir, vine) => {
     // where this vine goes: up out of the soil, over the lip, then down
     const out = new THREE.Vector3(Math.sin(dir), 0, Math.cos(dir)) // outward, mostly toward the front
     const toEdge = Math.min(0.2, (cartD / 2 - planterAt.z) / Math.max(0.3, out.z) + 0.01)
-    const hang = 0.08 + (vine % 3) * 0.06
+    const hang = 0.06 + (vine % 4) * 0.05
     const points = [
       new THREE.Vector3(planterAt.x, soilTop, planterAt.z),
       new THREE.Vector3(planterAt.x + out.x * 0.03, soilTop + 0.045, planterAt.z + out.z * 0.03),
@@ -1069,8 +1111,8 @@ export function buildRoom(): Room {
     ]
     const path = new THREE.CatmullRomCurve3(points)
     cart.add(new THREE.Mesh(new THREE.TubeGeometry(path, 24, 0.0022, 5), vineMaterial))
-    for (let k = 1; k <= 9; k++) {
-      const t = k / 10
+    for (let k = 1; k <= 14; k++) {
+      const t = k / 15
       const leaf = new THREE.Mesh(leafGeometry, leafMaterial)
       leaf.position.copy(path.getPointAt(t))
       leaf.rotation.set(random() * 0.8 - 0.4 + (t > 0.6 ? 1.2 : 0), dir + (k % 2 ? 0.9 : -0.9), random() * 0.6 - 0.3)
@@ -1078,6 +1120,17 @@ export function buildRoom(): Room {
       cart.add(leaf)
     }
   })
+  // A bushy crown of leaves right on top of the soil, so the planter looks full
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4
+    const r = 0.01 + (i % 5) * 0.011
+    const leaf = new THREE.Mesh(leafGeometry, leafMaterial)
+    leaf.scale.setScalar(1.15 + (i % 3) * 0.2)
+    leaf.position.set(planterAt.x + Math.cos(a) * r, soilTop + 0.012 + (i % 4) * 0.012, planterAt.z + Math.sin(a) * r)
+    leaf.rotation.set(-0.5 - (i % 3) * 0.3, -Math.PI / 2 - a, 0, 'YXZ') // tipped outward from the middle
+    leaf.castShadow = true
+    cart.add(leaf)
+  }
   // Bottom tray: sketchbooks and a little woven basket
   ;[['#f2b8d4', 0.012], ['#8fc0c8', 0.024], ['#f6efe2', 0.012]].forEach(([color, h], i) => {
     const book = soft(0.24, h as number, 0.17, 0.004, color as string, { roughness: 0.7 })
@@ -1124,8 +1177,8 @@ export function buildRoom(): Room {
   }
   cushionShape.computeVertexNormals()
   const pillow = solid(cushionShape, '#f4c7cf', { roughness: 0.85 })
-  pillow.position.set(0.06, 0.53, -0.1)
-  pillow.rotation.set(-0.3, 0.12, 0.08)
+  pillow.position.set(0, 0.55, -0.05) // centered on the seat, leaning back
+  pillow.rotation.set(-0.28, 0, 0)
   armchair.add(pillow)
   armchair.position.set(0.72, 0, 0.55)
   armchair.rotation.y = 0.55 // turned a little toward the desk
@@ -1250,8 +1303,8 @@ export function buildRoom(): Room {
   // ── Camera spots for each item (position, and what to look at) ──
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
   const views: Room['views'] = {
-    laptop: { position: v(2.8, 1.4, deskZ + 1.05), target: v(2.98, 1.1, deskZ) },
-    monitor: { position: v(3.3, 1.6, deskZ + 1.5), target: v(3.55, 1.45, BACK_Z) },
+    laptop: { position: v(2.7, 1.4, deskZ + 1.05), target: v(2.85, 1.08, deskZ + 0.02) },
+    monitor: { position: v(3.4, 1.6, deskZ + 1.5), target: v(3.62, 1.45, BACK_Z) },
     lamp: { position: v(3.5, 1.55, deskZ + 1.1), target: v(4.2, 1.2, BACK_Z + 0.5) },
     candle: { position: v(1.85, 1.4, deskZ + 0.95), target: v(2.02, 1.05, deskZ + 0.15) },
     books: { position: v(2.25, 1.4, deskZ + 0.95), target: v(2.25, 1.08, BACK_Z + 0.1) },
@@ -1259,7 +1312,7 @@ export function buildRoom(): Room {
     board: { position: v(0.95, 2.2, BACK_Z + 1.5), target: v(0.95, 2.2, BACK_Z) },
     blinds: { position: v(2.9, 1.9, BACK_Z + 1.6), target: v(RIGHT_X, 1.95, BACK_Z + 1.05) },
     cart: { position: v(0.85, 1.35, BACK_Z + 1.75), target: v(1.3, 0.6, BACK_Z + 0.35) },
-    website: { position: v(3.53, 1.46, BACK_Z + 0.62), target: v(3.55, 1.46, BACK_Z + 0.2) }, // right up to the monitor
+    website: { position: v(3.6, 1.46, BACK_Z + 0.6), target: v(3.62, 1.46, BACK_Z + 0.2) }, // right up to the monitor
     lights: { position: v(1.6, 2.2, 1.2), target: v(RIGHT_X, 2.9, BACK_Z + 0.9) },
     tea: { position: v(2.2, 1.35, deskZ + 0.85), target: v(2.45, 1.0, deskZ + 0.2) },
     desklamp: { position: v(2.2, 1.55, deskZ + 0.95), target: v(1.95, 1.2, BACK_Z + 0.2) },
