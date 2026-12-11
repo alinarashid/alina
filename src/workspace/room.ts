@@ -312,7 +312,7 @@ export function buildRoom(): Room {
   // ── Cork board (clickable): my "builder" board, with photos from demos,
   // hackathons and presentations pinned up, plus a couple of notes ──
   const corkBoard = clickable('board')
-  const BOARD = { x: 0.95, y: 2.2, width: 1.2, height: 0.8 }
+  const BOARD = { x: 1.0, y: 2.2, width: 1.5, height: 0.95 } // big enough for photos + notes
   const cork = new THREE.Mesh(
     new RoundedBoxGeometry(BOARD.width, BOARD.height, 0.03, 3, 0.01),
     new THREE.MeshStandardMaterial({
@@ -342,11 +342,11 @@ export function buildRoom(): Room {
   }
   // Pinned photos: [file, width, height, x, y, tilt, pin color, white border?]
   const boardPhotos: [string, number, number, number, number, number, string, boolean][] = [
-    ['shebuilds-strip', 0.12, 0.37, 0.46, 2.2, -0.04, '#f06a8f', false], // a photobooth strip has its own border
-    ['hackathon', 0.27, 0.18, 0.74, 2.43, 0.03, '#7fb8f0', true],
-    ['habibverse-demo', 0.27, 0.18, 0.75, 2.0, -0.03, '#f5c64e', true],
-    ['presenting', 0.18, 0.21, 1.03, 2.39, -0.04, '#8fc98a', true],
-    ['group', 0.27, 0.18, 1.12, 1.99, 0.025, '#c9a6e8', true],
+    ['shebuilds-strip', 0.12, 0.37, 0.36, 2.24, -0.04, '#f06a8f', false], // a photobooth strip has its own border
+    ['hackathon', 0.27, 0.18, 0.62, 2.51, 0.03, '#7fb8f0', true],
+    ['habibverse-demo', 0.27, 0.18, 0.62, 1.9, -0.03, '#f5c64e', true],
+    ['presenting', 0.18, 0.21, 0.92, 2.49, -0.04, '#8fc98a', true],
+    ['group', 0.27, 0.18, 0.95, 1.89, 0.025, '#c9a6e8', true],
   ]
   boardPhotos.forEach(([file, w, h, x, y, tilt, pinColor, border], i) => {
     const print = new THREE.Group()
@@ -366,35 +366,158 @@ export function buildRoom(): Room {
     pin.position.set(x - Math.sin(tilt) * h * 0.42, y + Math.cos(tilt) * h * 0.42, BACK_Z + 0.052)
     corkBoard.add(pin)
   })
-  // Two little notes on the right side
-  const boardNotes: { w: number; h: number; x: number; y: number; tilt: number; color: string; pin: string; draw: (ctx: CanvasRenderingContext2D) => void }[] = [
-    { w: 0.2, h: 0.14, x: 1.41, y: 2.44, tilt: -0.05, color: '#fbf6ee', pin: '#f06a8f', draw: (ctx) => {
-      ctx.fillStyle = '#4a3a55'; ctx.font = '20px "Homemade Apple", cursive'; ctx.fillText('ship it ♡', 12, 44)
-      ctx.fillRect(12, 64, 100, 2); ctx.fillRect(12, 82, 70, 2)
-    } },
-    { w: 0.19, h: 0.19, x: 1.41, y: 2.12, tilt: 0.04, color: '#e3e9f7', pin: '#f5c64e', draw: (ctx) => {
-      ctx.fillStyle = '#3d4a6b'; ctx.font = '16px "Homemade Apple", cursive'
-      ;['to learn:', '- shaders', '- rust?'].forEach((line, i) => ctx.fillText(line, 10, 34 + i * 28))
-    } },
+  // ── Scrapbook notes with little positive messages (all drawn in code) ──
+  // Each note is one see-through canvas: torn or ruled paper plus its clip,
+  // pin, stars, tape or gingham, drawn together so they sit flat on the cork.
+  const PX = 1000 // canvas pixels per meter
+  type Paper = 'torn-lined' | 'grid' | 'notepad' | 'envelope' | 'white-lined'
+  type Extra = 'gold-clip' | 'pink-clip' | 'red-pin' | 'denim-stars' | 'silver-star' | 'gingham' | 'washi' | 'gold-star'
+  const notes: { paper: Paper; w: number; h: number; x: number; y: number; tilt: number; lines: string[]; size?: number; extras: Extra[] }[] = [
+    { paper: 'torn-lined', w: 0.27, h: 0.2, x: 1.26, y: 2.49, tilt: -0.04, lines: ['done is better', 'than perfect ♡'], extras: ['gold-clip', 'denim-stars'] },
+    { paper: 'notepad', w: 0.2, h: 0.29, x: 1.58, y: 2.44, tilt: 0.04, lines: ['today:', '☑ show up', '☐ make something', '☐ drink my chai', '☐ be kind to me'], size: 15, extras: [] },
+    { paper: 'grid', w: 0.21, h: 0.22, x: 1.23, y: 2.17, tilt: 0.03, lines: ['to learn:', '- shaders', '- rust?', '- everything'], size: 16, extras: ['red-pin'] },
+    { paper: 'white-lined', w: 0.3, h: 0.11, x: 0.83, y: 2.2, tilt: -0.02, lines: ['proud of how far you’ve come'], size: 15, extras: ['washi'] },
+    { paper: 'torn-lined', w: 0.24, h: 0.19, x: 1.6, y: 2.05, tilt: -0.05, lines: ['progress,', 'not perfection'], extras: ['pink-clip', 'silver-star'] },
+    { paper: 'envelope', w: 0.26, h: 0.17, x: 1.27, y: 1.86, tilt: 0.04, lines: ['you got this ✿'], size: 20, extras: ['gold-star'] },
+    { paper: 'torn-lined', w: 0.2, h: 0.15, x: 1.58, y: 1.83, tilt: 0.06, lines: ['breathe.', 'chai. code.'], extras: ['gingham', 'red-pin'] },
   ]
-  boardNotes.forEach((note, i) => {
-    const paper = new THREE.Mesh(
-      new THREE.PlaneGeometry(note.w, note.h),
-      new THREE.MeshStandardMaterial({
-        roughness: 0.85,
-        map: canvasTexture(Math.round(note.w * 640), Math.round(note.h * 640), (ctx) => {
-          ctx.fillStyle = note.color
-          ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-          note.draw(ctx)
-        }),
-      }),
+  // jagged torn edge along a line from (x1,y1) to (x2,y2)
+  function tornEdge(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, rough: number) {
+    const steps = Math.max(4, Math.round(Math.hypot(x2 - x1, y2 - y1) / 7))
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps
+      const nx = -(y2 - y1), ny = x2 - x1, len = Math.hypot(nx, ny) || 1
+      const j = (random() - 0.5) * rough
+      ctx.lineTo(x1 + (x2 - x1) * t + (nx / len) * j, y1 + (y2 - y1) * t + (ny / len) * j)
+    }
+  }
+  function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, turn = 0) {
+    ctx.beginPath()
+    for (let i = 0; i < 10; i++) {
+      const a = turn + (i / 10) * Math.PI * 2 - Math.PI / 2
+      const rr = i % 2 ? r * 0.48 : r
+      ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr)
+    }
+    ctx.closePath()
+  }
+  function binderClip(ctx: CanvasRenderingContext2D, cx: number, top: number, w: number, colors: [string, string]) {
+    const g = ctx.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0)
+    g.addColorStop(0, colors[1]); g.addColorStop(0.5, colors[0]); g.addColorStop(1, colors[1])
+    ctx.strokeStyle = colors[1]; ctx.lineWidth = 4
+    ctx.beginPath(); ctx.ellipse(cx - w * 0.22, top + 6, w * 0.12, 14, 0, Math.PI, 0); ctx.stroke() // the two wire handles
+    ctx.beginPath(); ctx.ellipse(cx + w * 0.22, top + 6, w * 0.12, 14, 0, Math.PI, 0); ctx.stroke()
+    ctx.fillStyle = g
+    ctx.beginPath(); ctx.moveTo(cx - w * 0.38, top + 8); ctx.lineTo(cx + w * 0.38, top + 8); ctx.lineTo(cx + w / 2, top + 38); ctx.lineTo(cx - w / 2, top + 38); ctx.closePath(); ctx.fill()
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(cx - w * 0.4, top + 14, w * 0.8, 4)
+  }
+  function pushPin(ctx: CanvasRenderingContext2D, x: number, y: number) {
+    const g = ctx.createRadialGradient(x - 5, y - 5, 2, x, y, 15)
+    g.addColorStop(0, '#ff8a8a'); g.addColorStop(1, '#b3202a')
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(x + 4, y + 5, 14, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill()
+  }
+  notes.forEach((note, n) => {
+    const pad = 46 // room around the paper for clips and stars that stick out
+    const pw = note.w * PX, ph = note.h * PX
+    const texture = canvasTexture(Math.round(pw + pad * 2), Math.round(ph + pad * 2), (ctx) => {
+      const x0 = pad, y0 = pad
+      ctx.save()
+      // soft shadow under the paper
+      ctx.shadowColor = 'rgba(60,40,20,0.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3
+      if (note.extras.includes('gingham')) { // a gingham scrap tucked behind
+        ctx.save(); ctx.translate(x0 - 18, y0 + 20); ctx.rotate(-0.08)
+        ctx.fillStyle = '#fbf3ef'; ctx.fillRect(0, 0, pw * 0.6, ph * 0.9)
+        ctx.fillStyle = 'rgba(200,40,45,0.45)'
+        for (let k = 0; k < pw * 0.6; k += 16) ctx.fillRect(k, 0, 8, ph * 0.9)
+        for (let k = 0; k < ph * 0.9; k += 16) ctx.fillRect(0, k, pw * 0.6, 8)
+        ctx.restore()
+      }
+      // the paper itself
+      ctx.beginPath()
+      if (note.paper === 'torn-lined' || note.paper === 'white-lined') {
+        ctx.moveTo(x0, y0)
+        tornEdge(ctx, x0, y0, x0 + pw, y0, note.paper === 'torn-lined' ? 7 : 3)
+        tornEdge(ctx, x0 + pw, y0, x0 + pw, y0 + ph, 5)
+        tornEdge(ctx, x0 + pw, y0 + ph, x0, y0 + ph, note.paper === 'torn-lined' ? 9 : 3)
+        ctx.closePath()
+      } else if (note.paper === 'grid') {
+        ctx.roundRect(x0, y0, pw, ph, 18)
+      } else if (note.paper === 'notepad') {
+        ctx.roundRect(x0, y0, pw, ph, 14)
+      } else { // envelope: kraft back with a cream card in front
+        ctx.save(); ctx.fillStyle = '#c79f6e'
+        ctx.beginPath(); ctx.moveTo(x0 + 10, y0 + ph * 0.25); ctx.lineTo(x0 + pw * 0.55, y0 - 22); ctx.lineTo(x0 + pw - 6, y0 + ph * 0.3); ctx.lineTo(x0 + pw - 6, y0 + ph - 6); ctx.lineTo(x0 + 10, y0 + ph - 6); ctx.closePath(); ctx.fill()
+        ctx.restore()
+        ctx.rect(x0 + 18, y0 + 18, pw - 36, ph - 30)
+      }
+      ctx.fillStyle = { 'torn-lined': '#efe6d2', 'white-lined': '#fbfbf8', grid: '#f2ebe0', notepad: '#fbe7b4', envelope: '#f3e8d2' }[note.paper]
+      ctx.fill()
+      ctx.restore()
+      // ruled lines / grid
+      ctx.save(); ctx.clip()
+      if (note.paper === 'torn-lined' || note.paper === 'white-lined') {
+        ctx.strokeStyle = note.paper === 'torn-lined' ? 'rgba(120,130,170,0.45)' : 'rgba(150,150,160,0.5)'; ctx.lineWidth = 1.5
+        for (let ly = y0 + 34; ly < y0 + ph - 8; ly += 22) { ctx.beginPath(); ctx.moveTo(x0, ly); ctx.lineTo(x0 + pw, ly); ctx.stroke() }
+        if (note.paper === 'torn-lined') {
+          ctx.strokeStyle = 'rgba(200,90,90,0.5)'; ctx.beginPath(); ctx.moveTo(x0 + 34, y0); ctx.lineTo(x0 + 34, y0 + ph); ctx.stroke() // margin
+          ctx.fillStyle = '#c9a77c' // binder holes show the cork through
+          for (let hy = y0 + 30; hy < y0 + ph - 20; hy += 44) { ctx.beginPath(); ctx.arc(x0 + 15, hy, 5, 0, Math.PI * 2); ctx.fill() }
+        }
+      } else if (note.paper === 'grid') {
+        ctx.strokeStyle = 'rgba(80,80,70,0.55)'; ctx.lineWidth = 2
+        for (let gx = x0 + 24; gx < x0 + pw; gx += 34) { ctx.beginPath(); ctx.moveTo(gx, y0); ctx.lineTo(gx, y0 + ph); ctx.stroke() }
+        for (let gy = y0 + 24; gy < y0 + ph; gy += 34) { ctx.beginPath(); ctx.moveTo(x0, gy); ctx.lineTo(x0 + pw, gy); ctx.stroke() }
+      } else if (note.paper === 'notepad') {
+        ctx.strokeStyle = 'rgba(210,170,90,0.55)'; ctx.lineWidth = 1.5
+        for (let ly = y0 + 60; ly < y0 + ph - 10; ly += 26) { ctx.beginPath(); ctx.moveTo(x0 + 12, ly); ctx.lineTo(x0 + pw - 12, ly); ctx.stroke() }
+      }
+      ctx.restore()
+      if (note.paper === 'notepad') { // ring hooks along the top
+        ctx.strokeStyle = '#c99a52'; ctx.lineWidth = 6; ctx.lineCap = 'round'
+        for (let k = 0; k < 4; k++) { const hx = x0 + pw * (0.17 + k * 0.22); ctx.beginPath(); ctx.arc(hx, y0 + 6, 11, Math.PI * 0.9, Math.PI * 2.4); ctx.stroke() }
+      }
+      // the message, handwritten
+      const size = note.size ?? 18
+      ctx.fillStyle = '#4a3a55'
+      ctx.font = `${size}px "Homemade Apple", cursive`
+      ctx.textAlign = note.paper === 'envelope' || note.paper === 'white-lined' ? 'center' : 'left'
+      const textX = ctx.textAlign === 'center' ? x0 + pw / 2 : x0 + (note.paper === 'torn-lined' ? 44 : 18)
+      const lineGap = note.paper === 'notepad' ? 26 : 22 * (size / 18) + 6
+      const firstY = note.paper === 'notepad' ? y0 + 54 : note.paper === 'envelope' ? y0 + ph * 0.6 : note.paper === 'white-lined' ? y0 + ph * 0.62 : y0 + 30 + size
+      note.lines.forEach((line, i) => ctx.fillText(line, textX, firstY + i * lineGap))
+      // little extras
+      for (const extra of note.extras) {
+        if (extra === 'gold-clip') binderClip(ctx, x0 + pw * 0.6, y0 - 30, pw * 0.42, ['#f3d27a', '#b88a2e'])
+        if (extra === 'pink-clip') binderClip(ctx, x0 + pw * 0.8, y0 - 30, pw * 0.3, ['#f2c3d8', '#c98aa8'])
+        if (extra === 'red-pin') pushPin(ctx, x0 + pw * 0.5, y0 + 14)
+        if (extra === 'washi') {
+          ctx.fillStyle = 'rgba(143,201,138,0.75)'; ctx.save(); ctx.translate(x0 + 6, y0 + 4); ctx.rotate(-0.5); ctx.fillRect(-26, -10, 60, 22); ctx.restore()
+          ctx.fillStyle = 'rgba(143,201,138,0.75)'; ctx.save(); ctx.translate(x0 + pw - 6, y0 + 4); ctx.rotate(0.5); ctx.fillRect(-34, -10, 60, 22); ctx.restore()
+        }
+        if (extra === 'denim-stars') {
+          for (const [sx, sy, r, turn, c] of [[x0 - 8, y0 + 40, 26, -0.2, '#7d9cc4'], [x0 + pw - 8, y0 + ph - 26, 34, 0.3, '#4f6f9e']] as const) {
+            star(ctx, sx, sy, r, turn); ctx.fillStyle = c; ctx.fill()
+            ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2
+            star(ctx, sx, sy, r * 0.8, turn); ctx.stroke(); ctx.restore()
+          }
+        }
+        if (extra === 'silver-star' || extra === 'gold-star') {
+          const [sx, sy] = extra === 'silver-star' ? [x0 + 8, y0 + ph - 10] : [x0 + pw - 16, y0 + 10]
+          const g = ctx.createRadialGradient(sx - 6, sy - 8, 2, sx, sy, 26)
+          if (extra === 'silver-star') { g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#c7ccd6'); g.addColorStop(1, '#7e8594') }
+          else { g.addColorStop(0, '#fff3b8'); g.addColorStop(0.5, '#f2c64e'); g.addColorStop(1, '#b88a2e') }
+          ctx.lineJoin = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = extra === 'silver-star' ? '#aab0bc' : '#d9a93a'
+          star(ctx, sx, sy, 24, 0.2); ctx.stroke(); ctx.fillStyle = g; ctx.fill() // the thick stroke rounds the points: a puffy sticker
+        }
+      }
+    })
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(note.w + (pad * 2) / PX, note.h + (pad * 2) / PX),
+      new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.85, alphaTest: 0.02 }),
     )
-    paper.position.set(note.x, note.y, BACK_Z + 0.037 + (i + 6) * 0.0006)
-    paper.rotation.z = note.tilt
-    corkBoard.add(paper)
-    const pin = sphere(0.016, note.pin, { roughness: 0.3 })
-    pin.position.set(note.x - Math.sin(note.tilt) * note.h * 0.4, note.y + Math.cos(note.tilt) * note.h * 0.4, BACK_Z + 0.05)
-    corkBoard.add(pin)
+    mesh.position.set(note.x, note.y, BACK_Z + 0.037 + (n + 6) * 0.0006)
+    mesh.rotation.z = note.tilt
+    corkBoard.add(mesh)
   })
   add(corkBoard)
 
@@ -1484,7 +1607,7 @@ export function buildRoom(): Room {
     candle: { position: v(1.85, 1.4, deskZ + 0.95), target: v(2.02, 1.05, deskZ + 0.15) },
     books: { position: v(2.25, 1.4, deskZ + 0.95), target: v(2.25, 1.08, BACK_Z + 0.1) },
     polaroids: { position: v(2.26, 2.3, BACK_Z + 1.25), target: v(2.26, 2.3, BACK_Z) },
-    board: { position: v(0.95, 2.2, BACK_Z + 1.5), target: v(0.95, 2.2, BACK_Z) },
+    board: { position: v(1.0, 2.2, BACK_Z + 1.7), target: v(1.0, 2.2, BACK_Z) },
     blinds: { position: v(2.9, 1.9, BACK_Z + 1.6), target: v(RIGHT_X, 1.95, BACK_Z + 1.05) },
     cart: { position: v(0.85, 1.35, BACK_Z + 1.75), target: v(1.3, 0.6, BACK_Z + 0.35) },
     website: { position: v(3.6, 1.46, BACK_Z + 0.6), target: v(3.62, 1.46, BACK_Z + 0.2) }, // right up to the monitor

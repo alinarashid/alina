@@ -52,7 +52,7 @@ export const items: Record<string, Item> = {
   board: {
     hint: 'my builder board',
     title: 'Things I’ve shown',
-    text: 'Placeholder: demo day for HabibVerse, a hackathon, SheBuilds on International Women’s Day, and presenting with my team.',
+    text: 'Placeholder: demo day for HabibVerse, a hackathon, SheBuilds on International Women’s Day, and presenting with my team, plus the little notes I leave for myself.',
   },
   blinds: {
     hint: 'the blinds',
