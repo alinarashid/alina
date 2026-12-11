@@ -12,6 +12,12 @@
     <!-- The 3D room is drawn on this canvas (src/workspace/main.ts) -->
     <canvas id="room" aria-label="A 3D room: Alina's workspace. Click objects to learn more about her."></canvas>
 
+    <!-- The welcome screen: types itself out like a Linux terminal (src/workspace/intro.ts) -->
+    <div id="intro" role="dialog" aria-label="Welcome to my work space">
+      <pre class="intro__screen" aria-live="polite"></pre>
+      <button class="intro__go" hidden>[ press enter or click anywhere to start ]</button>
+    </div>
+
     <a class="home" href="/">ALINA</a>
     <p class="hint">
       <span class="hint--inside">drag to look around · click things · scroll out to see the whole TV</span>

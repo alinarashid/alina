@@ -20,6 +20,7 @@ import { buildRoom, ROOM, ROOM_CENTER_X } from './room'
 import { buildTV, LED_ON, LED_OFF } from './tv'
 import { createRecordPlayer } from './music'
 import { buildSpace } from './space'
+import { runIntro } from './intro'
 import { items } from './items'
 import './workspace.css'
 
@@ -46,6 +47,9 @@ const GO_OUTSIDE_AT = 4.85 // zooming out inside the room, past this → out thr
 const GO_INSIDE_AT = 6.4 // zooming in from outside, closer than this → back into the room
 
 async function start() {
+  // The welcome screen types itself out right away, while the room builds behind it
+  runIntro(() => document.querySelector<HTMLCanvasElement>('#room')?.focus())
+
   // Sticky notes, labels and stickers use special fonts: wait for them,
   // or the canvas would draw them in a fallback font.
   await Promise.race([
