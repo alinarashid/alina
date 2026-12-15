@@ -4,11 +4,89 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Alina's workspace</title>
+    <style>
+      /* Dark from the very first frame: no white flash while the page loads */
+      html, body { background: #0b0a1a; }
+      /* Landing by rocket: hide the page until it's ready, only the stars show */
+      html.warping body > :not(.warp-sky) { visibility: hidden; }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Homemade+Apple&family=VT323&family=Inter+Tight:wght@500;700;800;900&family=Bagel+Fat+One&family=Pacifico&display=swap" rel="stylesheet" />
   </head>
   <body>
+    <!-- Landing by rocket (from the portfolio's "visit my work·space" button or a swipe).
+         This runs before anything else loads, so the star streaks from the rocket ride
+         carry straight on, no blank frame in between. They keep flying at full speed
+         until the room page is ready, then slow down and land.
+         (The take-off half is in src/warp/warp.ts. Same colors and speed.) -->
+    <script>
+      (function () {
+        var cameByRocket = false
+        try { cameByRocket = sessionStorage.getItem('alina-warp') === '1'; sessionStorage.removeItem('alina-warp') } catch (e) {}
+        if (!cameByRocket || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+        var SPACE = '#0b0a1a'
+        var COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
+        var CRUISE = 9000      // full warp speed (same as the end of the take-off)
+        var LANDING_MS = 1300  // how long slowing down takes
+        var html = document.documentElement
+        html.classList.add('warping')
+
+        var canvas = document.createElement('canvas')
+        canvas.className = 'warp-sky'
+        canvas.setAttribute('aria-hidden', 'true')
+        canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:10000;pointer-events:none'
+        var ratio = Math.min(window.devicePixelRatio || 1, 2)
+        var w = window.innerWidth, h = window.innerHeight
+        canvas.width = w * ratio
+        canvas.height = h * ratio
+        var ctx = canvas.getContext('2d')
+        ctx.scale(ratio, ratio)
+        document.body.appendChild(canvas)
+
+        var stars = []
+        for (var i = 0; i < 420; i++) {
+          stars.push({ x: Math.random() * w, y: Math.random() * h, depth: 0.2 + Math.random() * 0.8, color: COLORS[Math.floor(Math.random() * COLORS.length)] })
+        }
+
+        var landingStart = 0 // 0 = still cruising
+        function land() {
+          if (landingStart) return
+          landingStart = performance.now()
+          html.classList.remove('warping') // the page shows up behind the (still dark) sky
+        }
+        window.addEventListener('workspace-ready', land)
+        setTimeout(land, 6000) // never wait forever
+
+        var last = performance.now()
+        function frame(now) {
+          var dt = Math.min(0.05, (now - last) / 1000)
+          last = now
+          var t = landingStart ? Math.min(1, (now - landingStart) / LANDING_MS) : 0
+          ctx.clearRect(0, 0, w, h)
+          ctx.fillStyle = SPACE
+          ctx.globalAlpha = 1 - Math.pow(t, 1.5) // dark sky thins out so the real one shows through
+          ctx.fillRect(0, 0, w, h)
+          var speed = CRUISE * Math.pow(1 - t, 3) // full warp → stop
+          for (var i = 0; i < stars.length; i++) {
+            var s = stars[i]
+            s.x -= speed * s.depth * dt
+            var tail = Math.max(1.5, speed * s.depth * 0.045)
+            if (s.x + tail < 0) { s.x = w + Math.random() * w * 0.3; s.y = Math.random() * h }
+            ctx.strokeStyle = s.color
+            ctx.globalAlpha = (0.35 + s.depth * 0.65) * (1 - t * 0.9)
+            ctx.lineWidth = 0.6 + s.depth * 1.6
+            ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + tail, s.y); ctx.stroke()
+          }
+          ctx.globalAlpha = 1
+          if (t < 1) requestAnimationFrame(frame)
+          else canvas.remove()
+        }
+        frame(last + 16) // draw the first frame right now, before the page ever paints
+        requestAnimationFrame(frame)
+      })()
+    </script>
     <!-- The 3D room is drawn on this canvas (src/workspace/main.ts) -->
     <canvas id="room" aria-label="A 3D room: Alina's workspace. Click objects to learn more about her."></canvas>
 

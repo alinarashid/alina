@@ -5,8 +5,7 @@
 //   warpTo(url)  — on the portfolio: a little rocket rumbles, then blasts
 //                  off to the right while the stars stretch into streaks
 //                  and race past faster and faster… flash… new page.
-//   arrive()     — on the workspace: if you came by rocket, the streaks
-//                  slow down and settle into the starry sky (you've landed).
+//   The landing on the workspace side is in workspace.html (inline script).
 //
 // Plain canvas + a small inline SVG rocket; no libraries.
 // People who prefer reduced motion skip the ride and just go.
@@ -120,7 +119,7 @@ export function warpTo(url: string) {
     ctx.fillRect(0, 0, w, h)
     ctx.globalAlpha = 1
     // 2) stars: drifting, then streaking past faster and faster
-    const speed = 60 + ease(Math.min(1, t / 0.85)) * 9000
+    const speed = 60 + ease(Math.min(1, t / 0.85)) * 8940 // ends at 9000, the landing's cruise speed
     drawStars(ctx, stars, w, h, speed, dt)
     // 3) the rocket: flies in, rumbles, then blasts off to the right
     const shake = t < 0.55 ? (Math.random() - 0.5) * 6 * Math.min(1, t / 0.3) : (Math.random() - 0.5) * 3
@@ -129,10 +128,12 @@ export function warpTo(url: string) {
     else if (t < 0.55) x = w * 0.28                                              // rumbles in place
     else x = w * 0.28 + Math.pow((t - 0.55) / 0.35, 2.4) * (w * 0.9)            // blasts off
     rocket.style.transform = `translate(${x + shake}px, calc(-50% + ${shake}px))`
-    // 4) a soft pink-white flash, then the new page
-    if (t > 0.82) {
+    // 4) a soft pink-white flash right at blast-off, fading back into streaking
+    //    space, so the hand-off to the workspace (same dark sky) is seamless
+    const flash = t > 0.55 && t < 0.85 ? Math.sin(((t - 0.55) / 0.3) * Math.PI) * 0.85 : 0
+    if (flash > 0) {
       ctx.fillStyle = '#fff4fa'
-      ctx.globalAlpha = Math.min(1, (t - 0.82) / 0.15)
+      ctx.globalAlpha = flash
       ctx.fillRect(0, 0, w, h)
       ctx.globalAlpha = 1
     }
@@ -146,41 +147,5 @@ export function warpTo(url: string) {
   }, { once: true })
 }
 
-// On the workspace: landing. Returns true if the landing is playing.
-export function arrive(): boolean {
-  let cameByRocket = false
-  try { cameByRocket = sessionStorage.getItem(FLAG) === '1'; sessionStorage.removeItem(FLAG) } catch { /* ignore */ }
-  if (!cameByRocket || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-
-  const { canvas, ctx, w, h } = makeCanvas(10000)
-  const stars = makeStars(w, h)
-  const DURATION = 1300
-  const start = performance.now()
-  let last = start
-  function frame(now: number) {
-    const t = Math.min(1, (now - start) / DURATION)
-    const dt = (now - last) / 1000
-    last = now
-    ctx.clearRect(0, 0, w, h)
-    // the dark backdrop thins out so the real sky shows through
-    ctx.fillStyle = SPACE
-    ctx.globalAlpha = 1 - Math.pow(t, 1.5)
-    ctx.fillRect(0, 0, w, h)
-    ctx.globalAlpha = 1 - t * 0.9
-    // streaks slow from full warp to a stop
-    const speed = 9000 * Math.pow(1 - t, 3)
-    drawStars(ctx, stars, w, h, speed, dt)
-    ctx.globalAlpha = 1
-    // the flash we left with fades out first
-    if (t < 0.25) {
-      ctx.fillStyle = '#fff4fa'
-      ctx.globalAlpha = 1 - t / 0.25
-      ctx.fillRect(0, 0, w, h)
-      ctx.globalAlpha = 1
-    }
-    if (t < 1) requestAnimationFrame(frame)
-    else canvas.remove()
-  }
-  requestAnimationFrame(frame)
-  return true
-}
+// The landing (streaks slowing down on the workspace) lives in an inline
+// script at the top of workspace.html, so it starts on the very first frame.
