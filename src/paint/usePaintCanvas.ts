@@ -291,8 +291,13 @@ export function usePaintCanvas() {
       if (sweepStart) {
         const k = Math.min(1, (now - sweepStart) / sweepDuration)
         const ease = (x: number) => x * x * (3 - 2 * x)
-        uniforms.uSweep.value = ease(k)                                      // the drag
-        uniforms.uSweepFade.value = ease(Math.max(0, (k - 0.3) / 0.7))       // the black following it, slowly
+        const part = (from: number, to: number) => ease(Math.min(1, Math.max(0, (k - from) / (to - from))))
+        // 1) first the head melts back into the liquid (its entrance, in reverse)…
+        headAppear *= 1 - part(0, 0.32)
+        // 2) …then the liquid gets dragged left…
+        uniforms.uSweep.value = part(0.25, 1)
+        // 3) …and the black follows, slowly
+        uniforms.uSweepFade.value = part(0.5, 1)
       }
 
       uniforms.uTime.value = reducedMotion ? 0 : liquidTime

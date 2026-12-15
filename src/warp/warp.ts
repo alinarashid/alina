@@ -2,7 +2,8 @@
 // warp.ts
 // The rocket ride from the portfolio to the workspace.
 //
-//   1. The liquid gets dragged to the left, like your hand pulling it
+//   1. The head melts back into the liquid. Then the liquid gets dragged
+//      to the left, like your hand pulling it
 //      (src/paint: the shader smears it into streaks). The colours drain
 //      away to the left and the black stays behind.
 //   2. Stars twinkle in. The glass rocket (rocket3d.ts) glides in,
@@ -21,12 +22,12 @@ const SPACE = '#0b0a1a'   // the night sky colour, same as the workspace
 const COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
 
 // The ride, in milliseconds:
-const MORPH_END = 3600   // 0 → 3600: the liquid is dragged left, the colours drain into black
-const STARS_IN = 3400    // stars twinkle in on the black
-const GLIDE_START = 3900 // the rocket glides in from the left…
-const SWAY = 4900        // …sways in place, rumbling…
-const BLAST = 6100       // …and blasts off to the right
-const END = 7200         // full warp → next page
+const MORPH_END = 4400   // 0 → 4400: the head melts into the liquid, then the liquid is dragged left and the colours drain into black
+const STARS_IN = 4200    // stars twinkle in on the black
+const GLIDE_START = 4700 // the rocket glides in from the left…
+const SWAY = 5700        // …sways in place, rumbling…
+const BLAST = 6900       // …and blasts off to the right
+const END = 8000         // full warp → next page
 const CRUISE = 9000      // star speed at the hand-off (the landing starts at this speed)
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
