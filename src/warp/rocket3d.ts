@@ -3,12 +3,12 @@
 // The glass rocket for the ride to the workspace (see warp.ts).
 //
 // Made like the head on the homepage: it has no colour of its own.
-// It BENDS whatever is behind it (the stars and the black hole),
+// It BENDS whatever is behind it (the night sky and stars),
 // and catches an oily rainbow sheen at its edges, like a soap bubble.
 //
 //   preloadRocket()      — fetch the model early (it's small, ~85 KB)
 //   createRocketScene()  — a see-through 3D layer on top of the page;
-//                          call .update(...) each frame to fly it
+//                          call .update(...) each frame to place it
 // ─────────────────────────────────────────────────────────────
 
 import * as THREE from 'three'
@@ -110,7 +110,7 @@ const glassVertex = /* glsl */ `
 `
 
 const glassFragment = /* glsl */ `
-  uniform sampler2D uBackdrop;  // what's behind the rocket (stars + black hole)
+  uniform sampler2D uBackdrop;  // what's behind the rocket (the sky and stars)
   uniform vec2 uResolution;
   uniform float uTime;
   uniform float uAlpha;
@@ -166,15 +166,18 @@ export function createRocketScene(geometry: THREE.BufferGeometry, backdrop: HTML
   Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '10001', pointerEvents: 'none' })
   document.body.append(canvas)
 
+  const w = window.innerWidth
+  const h = window.innerHeight
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-  renderer.setSize(window.innerWidth, window.innerHeight, false)
+  renderer.setSize(w, h, false)
   renderer.setClearColor(0x000000, 0)
 
   const scene = new THREE.Scene()
-  // looking straight down the tunnel: the black hole sits at the centre, far away
-  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100)
+  const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 100)
   camera.position.set(0, 0, 5)
+  // how many 3D units one screen pixel is, on the rocket's plane
+  const unitsPerPixel = (2 * 5 * Math.tan(THREE.MathUtils.degToRad(20))) / h
 
   const backdropTexture = new THREE.CanvasTexture(backdrop)
   const size = renderer.getDrawingBufferSize(new THREE.Vector2())
@@ -189,37 +192,44 @@ export function createRocketScene(geometry: THREE.BufferGeometry, backdrop: HTML
     },
     transparent: true,
   })
-  const rocket = new THREE.Group()
-  const body = new THREE.Mesh(geometry, material)
-  rocket.add(body)
-  const flame = makeFlame()
-  flame.position.y = -0.55
-  rocket.add(flame)
-  scene.add(rocket)
 
-  // The flight: in a straight line from near us (lower left) into the black hole
-  const FROM = new THREE.Vector3(-1.5, -0.75, 1.4)
-  const TO = new THREE.Vector3(0, 0, -16)
-  const direction = TO.clone().sub(FROM).normalize()
-  const noseForward = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction)
-  const spin = new THREE.Quaternion()
-  const UP = new THREE.Vector3(0, 1, 0)
+  // Seen from the side, nose pointing right (the way it flies).
+  //   flight: where it is + nose tilting up/down (the sway)
+  //   roll:   turning around its own long axis
+  const flight = new THREE.Group()
+  const roll = new THREE.Group()
+  roll.rotation.z = -Math.PI / 2 // the model points up; tip it over to point right
+  const tilt = new THREE.Group()
+  tilt.add(new THREE.Mesh(geometry, material))
+  const flame = makeFlame()
+  flame.position.y = -0.58 // the tail
+  tilt.add(flame)
+  roll.add(tilt)
+  flight.add(roll)
+  flight.rotation.y = -0.35 // nose turned slightly away from us: a 3/4 view, so it looks 3D
+  scene.add(flight)
+
+  const PORTHOLE_TOWARDS_US = -1.4 // turn the rocket around itself so its round window faces us
+  const LENGTH_PX = Math.min(260, w * 0.3) // how long the rocket looks on screen
 
   function update(options: {
-    seconds: number
-    progress: number // 0 = just appeared near us, 1 = gone into the hole
-    turns: number    // how far it has spun around itself (in full turns)
+    x: number      // where its centre is on screen, in pixels
+    y: number
+    pitch: number  // nose up (+) / down (−), radians
+    spin: number   // turn around its own long axis, radians
+    flame: number  // 1 = normal, bigger = blasting off
     alpha: number
+    seconds: number
   }) {
-    rocket.position.lerpVectors(FROM, TO, options.progress)
-    spin.setFromAxisAngle(UP, options.turns * Math.PI * 2)
-    rocket.quaternion.copy(noseForward).multiply(spin)
-    rocket.scale.setScalar(1.25)
-    flame.scale.setScalar(0.35 + Math.random() * 0.12)
+    flight.position.set((options.x - w / 2) * unitsPerPixel, -(options.y - h / 2) * unitsPerPixel, 0)
+    flight.rotation.z = options.pitch
+    flight.scale.setScalar(LENGTH_PX * unitsPerPixel)
+    tilt.rotation.y = PORTHOLE_TOWARDS_US + options.spin
+    flame.scale.setScalar((0.32 + Math.random() * 0.1) * options.flame)
     material.uniforms.uTime.value = options.seconds
     material.uniforms.uAlpha.value = options.alpha
     flame.material.opacity = options.alpha
-    backdropTexture.needsUpdate = true // the backdrop is animating, so refresh it
+    backdropTexture.needsUpdate = true // the sky behind is moving, so refresh it
     renderer.render(scene, camera)
   }
 

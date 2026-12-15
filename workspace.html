@@ -16,18 +16,20 @@
   </head>
   <body>
     <!-- Landing by rocket (from the portfolio's "visit my work·space" button or a swipe).
-         The rocket went into a black hole, so we arrive in the dark. This runs before
-         anything else loads, so there's no blank frame in between. When the room page
-         is ready, space opens up from the middle, like a window irising open.
-         (The take-off half is in src/warp/warp.ts.) -->
+         This runs before anything else loads, so the star streaks from the rocket ride
+         carry straight on, no blank frame in between. They keep flying at full speed
+         until the room page is ready, then slow down and land.
+         (The take-off half is in src/warp/warp.ts. Same colors and speed.) -->
     <script>
       (function () {
         var cameByRocket = false
         try { cameByRocket = sessionStorage.getItem('alina-warp') === '1'; sessionStorage.removeItem('alina-warp') } catch (e) {}
         if (!cameByRocket || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
-        var OPEN_MS = 1200 // how long the opening takes
-        var RIM = ['246,167,200', '201,166,232', '143,211,220'] // pink, lilac, aqua glow on the edge
+        var SPACE = '#0b0a1a'
+        var COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
+        var CRUISE = 9000      // full warp speed (same as the end of the take-off)
+        var LANDING_MS = 1300  // how long slowing down takes
         var html = document.documentElement
         html.classList.add('warping')
 
@@ -42,51 +44,46 @@
         var ctx = canvas.getContext('2d')
         ctx.scale(ratio, ratio)
         document.body.appendChild(canvas)
-        var cx = w / 2, cy = h / 2, far = Math.hypot(w, h) / 2 + 40
 
-        var openStart = 0 // 0 = still in the dark
-        function open() {
-          if (openStart) return
-          openStart = performance.now()
-          html.classList.remove('warping') // the page is there, behind the dark
+        var stars = []
+        for (var i = 0; i < 420; i++) {
+          stars.push({ x: Math.random() * w, y: Math.random() * h, depth: 0.2 + Math.random() * 0.8, color: COLORS[Math.floor(Math.random() * COLORS.length)] })
         }
-        window.addEventListener('workspace-ready', open)
-        setTimeout(open, 6000) // never wait forever
 
+        var landingStart = 0 // 0 = still cruising
+        function land() {
+          if (landingStart) return
+          landingStart = performance.now()
+          html.classList.remove('warping') // the page shows up behind the (still dark) sky
+        }
+        window.addEventListener('workspace-ready', land)
+        setTimeout(land, 6000) // never wait forever
+
+        var last = performance.now()
         function frame(now) {
-          var t = openStart ? Math.min(1, (now - openStart) / OPEN_MS) : 0
-          var eased = 1 - Math.pow(1 - t, 3) // fast at first, then settles
-          var radius = eased * far
+          var dt = Math.min(0.05, (now - last) / 1000)
+          last = now
+          var t = landingStart ? Math.min(1, (now - landingStart) / LANDING_MS) : 0
           ctx.clearRect(0, 0, w, h)
-          // the dark, with a round window cut out of the middle
-          ctx.globalCompositeOperation = 'source-over'
-          ctx.globalAlpha = 1
-          ctx.fillStyle = '#000000'
+          ctx.fillStyle = SPACE
+          ctx.globalAlpha = 1 - Math.pow(t, 1.5) // dark sky thins out so the real one shows through
           ctx.fillRect(0, 0, w, h)
-          if (radius > 0.5) {
-            ctx.globalCompositeOperation = 'destination-out'
-            var soft = ctx.createRadialGradient(cx, cy, radius * 0.82, cx, cy, radius)
-            soft.addColorStop(0, 'rgba(0,0,0,1)')
-            soft.addColorStop(1, 'rgba(0,0,0,0)')
-            ctx.fillStyle = soft
-            ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.fill()
-            // a glowing pastel edge on the opening, fading as it widens
-            ctx.globalCompositeOperation = 'lighter'
-            for (var i = 0; i < RIM.length; i++) {
-              ctx.strokeStyle = 'rgba(' + RIM[i] + ',' + (0.55 * (1 - t)) + ')'
-              ctx.lineWidth = 3 + i * 3
-              ctx.beginPath(); ctx.arc(cx, cy, radius * (0.9 - i * 0.03), 0, Math.PI * 2); ctx.stroke()
-            }
-          } else {
-            // still waiting: the thin bright ring of the hole we flew into
-            ctx.strokeStyle = 'rgba(255,240,248,' + (0.5 + 0.3 * Math.sin(now / 200)) + ')'
-            ctx.lineWidth = 1.5
-            ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.stroke()
+          var speed = CRUISE * Math.pow(1 - t, 3) // full warp → stop
+          for (var i = 0; i < stars.length; i++) {
+            var s = stars[i]
+            s.x -= speed * s.depth * dt
+            var tail = Math.max(1.5, speed * s.depth * 0.045)
+            if (s.x + tail < 0) { s.x = w + Math.random() * w * 0.3; s.y = Math.random() * h }
+            ctx.strokeStyle = s.color
+            ctx.globalAlpha = (0.35 + s.depth * 0.65) * (1 - t * 0.9)
+            ctx.lineWidth = 0.6 + s.depth * 1.6
+            ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + tail, s.y); ctx.stroke()
           }
+          ctx.globalAlpha = 1
           if (t < 1) requestAnimationFrame(frame)
           else canvas.remove()
         }
-        frame(performance.now()) // draw the first frame right now, before the page ever paints
+        frame(last + 16) // draw the first frame right now, before the page ever paints
         requestAnimationFrame(frame)
       })()
     </script>
