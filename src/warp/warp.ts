@@ -7,7 +7,7 @@
 //      (src/paint: the shader smears it into streaks). The colours drain
 //      away to the left and the black stays behind.
 //   2. Stars twinkle in. The glass rocket (rocket3d.ts) glides in,
-//      sways gently, rumbling…
+//      sways gently…
 //   3. …and blasts off to the right. The stars stretch into streaks,
 //      faster and faster: we're zooming into space…
 //   4. …and land on the workspace (the landing is in workspace.html).
@@ -23,12 +23,12 @@ const SPACE = paintColors.base // the night sky = the homepage's background colo
 const COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
 
 // The ride, in milliseconds:
-const MORPH_END = 4400   // 0 → 4400: the head melts into the liquid, then the liquid is dragged left and the colours drain into black
-const STARS_IN = 4200    // stars twinkle in on the black
-const GLIDE_START = 4700 // the rocket glides in from the left…
-const SWAY = 5700        // …sways in place, rumbling…
-const BLAST = 6900       // …and blasts off to the right
-const END = 8000         // full warp → next page
+const MORPH_END = 4900   // 0 → 4900: the head melts into the liquid, then the liquid is dragged left and the colours drain into black
+const STARS_IN = 4700    // stars twinkle in on the black
+const GLIDE_START = 5200 // the rocket glides in from the left…
+const SWAY = 6200        // …sways in place, rumbling…
+const BLAST = 7400       // …and blasts off to the right
+const END = 8500         // full warp → next page
 const CRUISE = 9000      // star speed at the hand-off (the landing starts at this speed)
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -161,7 +161,6 @@ export function warpTo(url: string) {
         y: h / 2 + Math.sin(ms / 520) * 12 * swaying + rumble,
         pitch: Math.sin(ms / 560) * 0.12 * swaying,           // nose bobbing up and down
         spin: Math.sin(ms / 850) * 0.5 * swaying + Math.max(0, ms - BLAST) / 160, // rocking, then a spin as it zooms off
-        flame: ms < BLAST ? 1 + clamp((ms - SWAY) / 900) * 0.6 : 2.4,           // flame grows as it powers up
         alpha: clamp((ms - GLIDE_START) / 300),
         seconds: ms / 1000,
       })

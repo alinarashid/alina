@@ -143,23 +143,6 @@ const glassFragment = /* glsl */ `
   }
 `
 
-// A small glowing flame at the tail (a soft dot that flickers)
-function makeFlame() {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')!
-  const glow = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-  glow.addColorStop(0, 'rgba(255,250,230,1)')
-  glow.addColorStop(0.25, 'rgba(255,190,150,0.9)')
-  glow.addColorStop(0.6, 'rgba(246,167,200,0.35)')
-  glow.addColorStop(1, 'rgba(201,166,232,0)')
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, size, size)
-  const material = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })
-  return new THREE.Sprite(material)
-}
-
 export function createRocketScene(geometry: THREE.BufferGeometry, backdrop: HTMLCanvasElement) {
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
@@ -201,9 +184,6 @@ export function createRocketScene(geometry: THREE.BufferGeometry, backdrop: HTML
   roll.rotation.z = -Math.PI / 2 // the model points up; tip it over to point right
   const tilt = new THREE.Group()
   tilt.add(new THREE.Mesh(geometry, material))
-  const flame = makeFlame()
-  flame.position.y = -0.58 // the tail
-  tilt.add(flame)
   roll.add(tilt)
   flight.add(roll)
   flight.rotation.y = -0.35 // nose turned slightly away from us: a 3/4 view, so it looks 3D
@@ -217,7 +197,6 @@ export function createRocketScene(geometry: THREE.BufferGeometry, backdrop: HTML
     y: number
     pitch: number  // nose up (+) / down (−), radians
     spin: number   // turn around its own long axis, radians
-    flame: number  // 1 = normal, bigger = blasting off
     alpha: number
     seconds: number
   }) {
@@ -225,10 +204,8 @@ export function createRocketScene(geometry: THREE.BufferGeometry, backdrop: HTML
     flight.rotation.z = options.pitch
     flight.scale.setScalar(LENGTH_PX * unitsPerPixel)
     tilt.rotation.y = PORTHOLE_TOWARDS_US + options.spin
-    flame.scale.setScalar((0.32 + Math.random() * 0.1) * options.flame)
     material.uniforms.uTime.value = options.seconds
     material.uniforms.uAlpha.value = options.alpha
-    flame.material.opacity = options.alpha
     backdropTexture.needsUpdate = true // the sky behind is moving, so refresh it
     renderer.render(scene, camera)
   }

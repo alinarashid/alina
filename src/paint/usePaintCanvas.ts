@@ -214,8 +214,6 @@ export function usePaintCanvas() {
       sweepStart = performance.now()
       sweepDuration = (event as CustomEvent<{ duration: number }>).detail?.duration ?? 2500
       meltTarget = 1          // whatever's left of your name goes with it
-      mouse.targetX = -0.4    // the liquid leans left, as if the cursor pulled it there
-      mouse.targetY = 0.5
     }
     window.addEventListener('liquid-sweep', onLiquidSweep)
 
@@ -292,12 +290,15 @@ export function usePaintCanvas() {
         const k = Math.min(1, (now - sweepStart) / sweepDuration)
         const ease = (x: number) => x * x * (3 - 2 * x)
         const part = (from: number, to: number) => ease(Math.min(1, Math.max(0, (k - from) / (to - from))))
-        // 1) first the head melts back into the liquid (its entrance, in reverse)…
-        headAppear *= 1 - part(0, 0.32)
-        // 2) …then the liquid gets dragged left…
-        uniforms.uSweep.value = part(0.25, 1)
-        // 3) …and the black follows, slowly
-        uniforms.uSweepFade.value = part(0.5, 1)
+        // 1) first the head melts back into the liquid (its entrance, in reverse),
+        //    and nothing else moves yet…
+        headAppear *= 1 - part(0, 0.3)
+        // 2) …once it's gone, the liquid gets dragged left (and leans left,
+        //    as if the cursor pulled it there)…
+        uniforms.uSweep.value = part(0.36, 1)
+        if (k > 0.36) { mouse.targetX = -0.4; mouse.targetY = 0.5 }
+        // 3) …and the background colour follows, slowly
+        uniforms.uSweepFade.value = part(0.58, 1)
       }
 
       uniforms.uTime.value = reducedMotion ? 0 : liquidTime
