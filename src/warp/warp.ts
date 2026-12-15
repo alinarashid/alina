@@ -2,8 +2,9 @@
 // warp.ts
 // The rocket ride from the portfolio to the workspace.
 //
-//   1. The page's colours sweep away to the left, and black comes in
-//      behind them from the right, until it's all night sky.
+//   1. The page drifts gently to the left. The head and words melt away,
+//      so you only see the colours… and then the colours slowly morph
+//      out into black, and the black stays for a moment.
 //   2. Stars twinkle in. The glass rocket (rocket3d.ts) glides in,
 //      sways gently, rumbling…
 //   3. …and blasts off to the right. The stars stretch into streaks,
@@ -20,12 +21,13 @@ const SPACE = '#0b0a1a'   // the night sky colour, same as the workspace
 const COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
 
 // The ride, in milliseconds:
-const SWEEP_END = 1000   // 0 → 1000: colours sweep left, black comes in
-const STARS_IN = 750     // stars twinkle in as it gets dark
-const GLIDE_START = 1050 // the rocket glides in from the left…
-const SWAY = 1600        // …sways in place, rumbling…
-const BLAST = 2300       // …and blasts off to the right
-const END = 3050         // full warp → next page
+const MELT = 1300        // 0 → 1300: drifting left, head and words melt into just colours
+const MORPH_END = 2900   // 1300 → 2900: the colours slowly morph out into black
+const STARS_IN = 2700    // stars twinkle in on the black
+const GLIDE_START = 3200 // the rocket glides in from the left…
+const SWAY = 4200        // …sways in place, rumbling…
+const BLAST = 5400       // …and blasts off to the right
+const END = 6500         // full warp → next page
 const CRUISE = 9000      // star speed at the hand-off (the landing starts at this speed)
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -74,18 +76,24 @@ export function warpTo(url: string) {
   const w = window.innerWidth
   const h = window.innerHeight
 
-  // ── 1. The colours sweep to the left (CSS moves the real page) ──
+  // ── 1. Drift left, melt, morph into black (moves the real page) ──
   const page = document.getElementById('root')!
   const box = page.getBoundingClientRect()
   const before = { html: document.documentElement.style.background, body: document.body.style.background }
-  document.documentElement.style.background = SPACE // what's left behind is night sky
-  document.body.style.background = SPACE
+  document.documentElement.style.background = '#000000' // what the page leaves behind as it drifts: plain black
+  document.body.style.background = '#000000'
   document.body.style.overflow = 'hidden'
-  page.style.transformOrigin = `0px ${h / 2 - box.top}px` // pivot on the middle of the screen, left edge
-  page.style.transition = `transform ${SWEEP_END}ms cubic-bezier(0.6, 0, 0.85, 0.35), filter ${SWEEP_END}ms ease-in`
-  page.getBoundingClientRect() // (lets the browser notice the starting point first)
-  page.style.transform = 'translateX(-95vw) skewX(18deg) scaleX(1.8)' // smeared and stretched as it goes
-  page.style.filter = 'blur(10px) saturate(1.5) brightness(0.55)'
+  page.style.transformOrigin = `${w / 2 - box.left}px ${h / 2 - box.top}px` // the middle of the screen
+  const melted = MELT / MORPH_END
+  const pageRide = page.animate([
+    { offset: 0, transform: 'translateX(0) scale(1)', filter: 'blur(0px) saturate(1) brightness(1) hue-rotate(0deg)' },
+    // the head and words blur away: just the colours are left
+    { offset: melted, transform: 'translateX(-16vw) scale(1.06)', filter: 'blur(22px) saturate(1.35) brightness(0.95) hue-rotate(0deg)', easing: 'ease-in-out' },
+    // the colours keep drifting and slowly morph, shifting hue as they fade…
+    { offset: melted + (1 - melted) * 0.6, transform: 'translateX(-27vw) scale(1.16)', filter: 'blur(36px) saturate(1.1) brightness(0.55) hue-rotate(30deg)', easing: 'ease-in' },
+    // …out into black
+    { offset: 1, transform: 'translateX(-34vw) scale(1.25)', filter: 'blur(48px) saturate(0.7) brightness(0) hue-rotate(50deg)' },
+  ], { duration: MORPH_END, fill: 'forwards' })
 
   // ── The sky (2D canvas): the black coming in, stars, the flash ──
   const sky = document.createElement('canvas')
@@ -118,22 +126,18 @@ export function warpTo(url: string) {
     last = now
     ctx.clearRect(0, 0, w, h)
 
-    // the black comes in from the right, chasing the colours to the left
-    const sweep = easeIn(clamp(ms / SWEEP_END))
-    const edge = w * 1.4 - sweep * w * 2.0 // where the black begins (moves right → past the left edge)
-    const soft = w * 0.45                  // a soft, wide edge
-    const wipe = ctx.createLinearGradient(edge, 0, edge + soft, 0)
-    wipe.addColorStop(0, 'rgba(11,10,26,0)')
-    wipe.addColorStop(1, 'rgba(11,10,26,1)')
-    ctx.fillStyle = wipe
+    // the night sky settles in as the colours die out (so it's truly black after)
+    ctx.fillStyle = SPACE
+    ctx.globalAlpha = smooth(clamp((ms - (MORPH_END - 500)) / 500)) // only right at the end
     ctx.fillRect(0, 0, w, h)
+    ctx.globalAlpha = 1
 
     // stars: twinkle in, drift, then streak past faster and faster after blast-off
     const speed = 60 + easeIn(clamp((ms - BLAST) / (END - BLAST - 100))) * (CRUISE - 60)
     drawStars(ctx, stars, w, h, speed, dt, clamp((ms - STARS_IN) / 500))
 
     // a soft pink-white flash right at blast-off, fading back into streaking space
-    const f = (ms - BLAST - 40) / 550
+    const f = (ms - BLAST - 60) / 750
     if (f > 0 && f < 1) {
       ctx.fillStyle = '#fff4fa'
       ctx.globalAlpha = Math.sin(f * Math.PI) * 0.8
@@ -147,16 +151,16 @@ export function warpTo(url: string) {
       let x: number
       if (ms < SWAY) x = -w * 0.25 + (rest + w * 0.25) * (1 - Math.pow(1 - clamp((ms - GLIDE_START) / (SWAY - GLIDE_START)), 3))
       else if (ms < BLAST) x = rest
-      else x = rest + Math.pow((ms - BLAST) / (END - BLAST - 200), 2.4) * w * 1.1
+      else x = rest + Math.pow((ms - BLAST) / (END - BLAST - 300), 2.4) * w * 1.1
       const rumble = ms > SWAY - 200 && ms < BLAST ? (Math.random() - 0.5) * 4 : 0
       const swaying = ms < BLAST ? 1 : Math.max(0, 1 - (ms - BLAST) / 300) // straightens out to blast off
       rocket.update({
         x: x + rumble,
-        y: h / 2 + Math.sin(ms / 380) * 10 * swaying + rumble,
-        pitch: Math.sin(ms / 420) * 0.12 * swaying,           // nose bobbing up and down
-        spin: Math.sin(ms / 650) * 0.5 * swaying + Math.max(0, ms - BLAST) / 120, // rocking, then a spin as it zooms off
-        flame: ms < BLAST ? 1 + clamp((ms - SWAY) / 600) * 0.6 : 2.4,           // flame grows as it powers up
-        alpha: clamp((ms - GLIDE_START) / 200),
+        y: h / 2 + Math.sin(ms / 520) * 12 * swaying + rumble,
+        pitch: Math.sin(ms / 560) * 0.12 * swaying,           // nose bobbing up and down
+        spin: Math.sin(ms / 850) * 0.5 * swaying + Math.max(0, ms - BLAST) / 160, // rocking, then a spin as it zooms off
+        flame: ms < BLAST ? 1 + clamp((ms - SWAY) / 900) * 0.6 : 2.4,           // flame grows as it powers up
+        alpha: clamp((ms - GLIDE_START) / 300),
         seconds: ms / 1000,
       })
     }
@@ -171,7 +175,8 @@ export function warpTo(url: string) {
     if (!event.persisted) return
     sky.remove()
     rocket?.dispose()
-    Object.assign(page.style, { transform: '', filter: '', transition: '', transformOrigin: '' })
+    pageRide.cancel()
+    page.style.transformOrigin = ''
     document.documentElement.style.background = before.html
     document.body.style.background = before.body
     document.body.style.overflow = ''
