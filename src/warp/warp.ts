@@ -1,169 +1,213 @@
 // ─────────────────────────────────────────────────────────────
 // warp.ts
-// The rocket ride between the portfolio and the workspace.
+// The ride from the portfolio into the workspace.
 //
-//   warpTo(url)  — on the portfolio: a little rocket rumbles, then blasts
-//                  off to the right while the stars stretch into streaks
-//                  and race past faster and faster… flash… new page.
-//   The landing on the workspace side is in workspace.html (inline script).
+//   1. A black hole opens on the left and the whole page gets sucked
+//      into it: the colours swirl, shrink and drain away.
+//   2. The hole drifts to the middle of the screen. The glass rocket
+//      (rocket3d.ts) flies past us, straight into it…
+//   3. …spinning around itself as it goes in.
+//   4. The hole swallows the screen, black, and the workspace page opens.
+//      (Space opening up on the other side is in workspace.html.)
 //
-// Plain canvas + a small inline SVG rocket; no libraries.
 // People who prefer reduced motion skip the ride and just go.
 // ─────────────────────────────────────────────────────────────
 
+import { createRocketScene, preloadRocket } from './rocket3d'
+
 const FLAG = 'alina-warp' // remembers "came by rocket" for the next page
-const COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
-const SPACE = '#0b0a1a'
+const SPACE = '#0b0a1a'   // the night sky colour, same as the workspace
+const STAR_COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
+const RING_COLORS = ['rgba(246,167,200,', 'rgba(201,166,232,', 'rgba(143,211,220,', 'rgba(255,214,170,'] // pink, lilac, aqua, peach
 
-type Star = { x: number; y: number; depth: number; color: string }
+// The ride, in milliseconds:
+const SUCK_END = 1150      // 0 → 1150: the page swirls into the hole
+const STARS_IN = 850       // stars appear as the page disappears
+const HOLE_MOVE = [1150, 1700] // the hole drifts to the centre
+const ROCKET_IN = 1350     // the rocket appears near us…
+const SPIN_START = 2050    // …flies straight, then starts spinning around itself
+const ROCKET_GONE = 2750   // …and it's gone into the hole
+const SWALLOW = [2650, 3100] // the hole grows until the whole screen is black
+const END = 3150           // next page
 
-function makeCanvas(z: number) {
-  const canvas = document.createElement('canvas')
-  canvas.setAttribute('aria-hidden', 'true')
-  Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: String(z), pointerEvents: 'none' })
-  const ratio = Math.min(window.devicePixelRatio, 2)
-  canvas.width = window.innerWidth * ratio
-  canvas.height = window.innerHeight * ratio
-  const ctx = canvas.getContext('2d')!
-  ctx.scale(ratio, ratio)
-  document.body.append(canvas)
-  return { canvas, ctx, w: window.innerWidth, h: window.innerHeight }
+// Little helpers for timing curves
+const clamp = (x: number) => Math.min(1, Math.max(0, x))
+const between = (ms: number, [from, to]: number[]) => clamp((ms - from) / (to - from))
+const smooth = (x: number) => x * x * (3 - 2 * x) // ease in and out
+const easeIn = (x: number) => x * x * x             // slow start, then fast
+
+// Get the rocket model while the visitor is still looking around,
+// so it's ready the moment they swipe.
+export function getRocketReady() {
+  const later = (window as any).requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500))
+  later(() => preloadRocket())
 }
 
-function makeStars(w: number, h: number, count = 420): Star[] {
-  return Array.from({ length: count }, () => ({
-    x: Math.random() * w,
-    y: Math.random() * h,
-    depth: 0.2 + Math.random() * 0.8, // near stars move faster
-    color: COLORS[Math.floor(Math.random() * COLORS.length)],
-  }))
-}
+type Star = { angle: number; distance: number; size: number; color: string; twinkle: number }
 
-// Moving right = stars rush left, with streaks trailing behind them (to the right)
-// fade: 0 = invisible, 1 = fully bright (used to let the stars twinkle in)
-function drawStars(ctx: CanvasRenderingContext2D, stars: Star[], w: number, h: number, speed: number, dt: number, fade = 1) {
-  for (const star of stars) {
-    star.x -= speed * star.depth * dt
-    const tail = Math.max(1.5, speed * star.depth * 0.045)
-    if (star.x + tail < 0) { star.x = w + Math.random() * w * 0.3; star.y = Math.random() * h }
-    ctx.strokeStyle = star.color
-    ctx.globalAlpha = (0.35 + star.depth * 0.65) * fade
-    ctx.lineWidth = 0.6 + star.depth * 1.6
-    ctx.beginPath()
-    ctx.moveTo(star.x, star.y)
-    ctx.lineTo(star.x + tail, star.y)
-    ctx.stroke()
-  }
-  ctx.globalAlpha = 1
-}
-
-// A cute rocket, pointing right, with a flickering flame (our own drawing)
-const ROCKET_SVG = `
-<svg viewBox="0 0 220 120" width="220" height="120" xmlns="http://www.w3.org/2000/svg">
-  <g class="warp-flame">
-    <ellipse cx="40" cy="60" rx="38" ry="15" fill="#ffb36b"/>
-    <ellipse cx="50" cy="60" rx="24" ry="9" fill="#fff1a8"/>
-  </g>
-  <path d="M70 34 L52 14 L92 30 Z" fill="#c9a6e8"/>
-  <path d="M70 86 L52 106 L92 90 Z" fill="#c9a6e8"/>
-  <path d="M62 38 H150 C182 38 204 50 212 60 C204 70 182 82 150 82 H62 C56 82 54 76 54 60 C54 44 56 38 62 38 Z" fill="#fbf6ee"/>
-  <path d="M168 40 C190 44 205 52 212 60 C205 68 190 76 168 80 C174 68 174 52 168 40 Z" fill="#f6a7c8"/>
-  <circle cx="128" cy="60" r="15" fill="#8fd3dc" stroke="#c9a6e8" stroke-width="6"/>
-  <circle cx="123" cy="55" r="4" fill="#ffffff" opacity="0.8"/>
-  <rect x="80" y="54" width="22" height="12" rx="6" fill="#f6a7c8"/>
-</svg>`
-
-function addRocketStyles() {
-  if (document.getElementById('warp-styles')) return
-  const style = document.createElement('style')
-  style.id = 'warp-styles'
-  style.textContent = `
-    .warp-rocket { position: fixed; top: 50%; left: 0; z-index: 10001; pointer-events: none; transform: translate(-260px, -50%); }
-    .warp-flame { transform-origin: 78px 60px; animation: warp-flicker 0.08s infinite alternate; }
-    @keyframes warp-flicker { from { transform: scaleX(0.85); } to { transform: scaleX(1.25); } }
-  `
-  document.head.append(style)
-}
-
-const ease = (t: number) => t * t * t // slow start, then really fast
-
-export function warpTo(url: string) {
+export async function warpTo(url: string) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { window.location.href = url; return }
+  if (document.documentElement.dataset.warping) return // already on our way
+  document.documentElement.dataset.warping = '1'
   try { sessionStorage.setItem(FLAG, '1') } catch { /* private mode: no landing effect, that's fine */ }
   // start fetching the next page now, so it's ready when we arrive
   const prefetch = document.createElement('link')
   prefetch.rel = 'prefetch'
   prefetch.href = url
   document.head.append(prefetch)
+  const rocketModel = preloadRocket()
 
-  addRocketStyles()
-  const { canvas, ctx, w, h } = makeCanvas(10000)
-  const stars = makeStars(w, h)
-  const rocket = document.createElement('div')
-  rocket.className = 'warp-rocket'
-  rocket.innerHTML = ROCKET_SVG
-  document.body.append(rocket)
+  const w = window.innerWidth
+  const h = window.innerHeight
+  const small = Math.min(w, h)
+  const START = { x: w * 0.16, y: h * 0.5 }  // where the hole opens (left side)
+  const CENTRE = { x: w * 0.5, y: h * 0.5 }
+
+  // ── 1. The page gets sucked in (CSS moves the real page) ───────
+  const page = document.getElementById('root')!
+  const box = page.getBoundingClientRect()
+  const behind = { html: document.documentElement.style.background, body: document.body.style.background }
+  document.documentElement.style.background = SPACE // what's left behind is space
+  document.body.style.background = SPACE
   document.body.style.overflow = 'hidden'
+  document.body.style.cursor = 'none'
+  page.style.transformOrigin = `${START.x - box.left}px ${START.y - box.top}px` // the hole, in page terms
+  page.style.transition = `transform ${SUCK_END}ms cubic-bezier(0.55, 0, 0.85, 0.25), filter ${SUCK_END}ms ease-in`
+  page.getBoundingClientRect() // (lets the browser notice the starting point first)
+  page.style.transform = 'rotate(-320deg) scale(0.002)'
+  page.style.filter = 'saturate(1.6) blur(3px) brightness(0.6)'
 
-  // The ride, in milliseconds:
-  const FADE_END = 900     // 0 → 900: the page's colours melt into black
-  const STARS_IN = 700     // stars start to twinkle in as it gets dark
-  const GLIDE_START = 1000 // then the rocket glides in from the left…
-  const RUMBLE = 1500      // …rumbles in place…
-  const BLAST = 2100       // …and blasts off to the right
-  const END = 2850         // full warp → next page
+  // ── The sky: stars and the black hole (2D canvas) ─────────────
+  const sky = document.createElement('canvas')
+  sky.setAttribute('aria-hidden', 'true')
+  Object.assign(sky.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '10000', pointerEvents: 'none' })
+  const ratio = Math.min(window.devicePixelRatio, 2)
+  sky.width = w * ratio
+  sky.height = h * ratio
+  const ctx = sky.getContext('2d')!
+  ctx.scale(ratio, ratio)
+  document.body.append(sky)
 
-  // 1) the colours drain out of the page while it dims (CSS does this part)
-  const page = document.getElementById('root')
-  if (page) {
-    page.style.transition = `filter ${FADE_END}ms ease-in-out`
-    page.style.filter = 'saturate(0) brightness(0.25)'
+  const diagonal = Math.hypot(w, h)
+  const stars: Star[] = Array.from({ length: 360 }, () => ({
+    angle: Math.random() * Math.PI * 2,
+    distance: 40 + Math.random() * diagonal,
+    size: 0.5 + Math.random() * 1.4,
+    color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
+    twinkle: Math.random() * 10,
+  }))
+
+  function drawSky(ms: number, dt: number) {
+    const move = smooth(between(ms, HOLE_MOVE))
+    const hx = START.x + (CENTRE.x - START.x) * move
+    const hy = START.y + (CENTRE.y - START.y) * move
+    const opening = smooth(clamp(ms / 450))
+    const swallow = easeIn(between(ms, SWALLOW))
+    const radius = small * (0.07 + 0.03 * move) * opening + swallow * diagonal
+    const pull = 1 + easeIn(between(ms, [ROCKET_IN, ROCKET_GONE])) * 6 // everything gets pulled in faster near the end
+
+    // dark space fades in behind the shrinking page
+    ctx.clearRect(0, 0, w, h)
+    ctx.fillStyle = SPACE
+    ctx.globalAlpha = smooth(between(ms, [350, SUCK_END]))
+    ctx.fillRect(0, 0, w, h)
+
+    // stars slowly swirl and spiral into the hole
+    const starsAlpha = between(ms, [STARS_IN, STARS_IN + 500])
+    if (starsAlpha > 0) {
+      for (const star of stars) {
+        star.angle += (dt * 0.6 * pull * 60) / Math.max(star.distance, 30)
+        star.distance -= dt * 14 * pull
+        if (star.distance < radius * 0.9) { star.distance = diagonal * (0.6 + Math.random() * 0.5); star.angle = Math.random() * Math.PI * 2 }
+        ctx.globalAlpha = starsAlpha * (0.55 + 0.45 * Math.sin(ms / 300 + star.twinkle))
+        ctx.fillStyle = star.color
+        ctx.beginPath()
+        ctx.arc(hx + Math.cos(star.angle) * star.distance, hy + Math.sin(star.angle) * star.distance, star.size, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    if (radius < 0.5) { ctx.globalAlpha = 1; return }
+
+    // the glowing swirl around the hole (accretion disk)
+    ctx.globalCompositeOperation = 'lighter'
+    const glow = ctx.createRadialGradient(hx, hy, radius * 0.9, hx, hy, radius * 3.2)
+    glow.addColorStop(0, 'rgba(246,167,200,0.55)')
+    glow.addColorStop(0.35, 'rgba(201,166,232,0.22)')
+    glow.addColorStop(1, 'rgba(143,211,220,0)')
+    ctx.globalAlpha = opening * (1 - swallow)
+    ctx.fillStyle = glow
+    ctx.beginPath()
+    ctx.arc(hx, hy, radius * 3.2, 0, Math.PI * 2)
+    ctx.fill()
+    for (let i = 0; i < 26; i++) {
+      const r = radius * (1.15 + (i % 9) * 0.2)
+      const start = (ms / 1000) * (2.6 - (i % 9) * 0.2) * pull + i * 2.4
+      ctx.strokeStyle = RING_COLORS[i % RING_COLORS.length] + (0.5 - (i % 9) * 0.04) + ')'
+      ctx.lineWidth = 1 + (i % 3)
+      ctx.beginPath()
+      ctx.ellipse(hx, hy, r, r * 0.92, 0, start, start + 0.7 + (i % 4) * 0.35)
+      ctx.stroke()
+    }
+    ctx.globalCompositeOperation = 'source-over'
+
+    // the hole itself, with a thin bright edge (the "photon ring")
+    ctx.globalAlpha = 1
+    ctx.fillStyle = '#000000'
+    ctx.beginPath()
+    ctx.arc(hx, hy, radius, 0, Math.PI * 2)
+    ctx.fill()
+    const flare = 1 + Math.sin(between(ms, [ROCKET_GONE - 150, ROCKET_GONE + 250]) * Math.PI) * 2.5 // flares as the rocket goes in
+    ctx.strokeStyle = 'rgba(255,240,248,0.9)'
+    ctx.lineWidth = 1.5 * flare
+    ctx.shadowColor = 'rgba(246,167,200,0.9)'
+    ctx.shadowBlur = 14 * flare
+    ctx.globalAlpha = opening * (1 - swallow)
+    ctx.beginPath()
+    ctx.arc(hx, hy, radius * 1.02, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.shadowBlur = 0
+    ctx.globalAlpha = 1
   }
 
-  const smooth = (x: number) => x * x * (3 - 2 * x) // gentle ease in and out
-  const clamp = (x: number) => Math.min(1, Math.max(0, x))
+  // ── The glass rocket (3D, on top) ─────────────────────────────
+  let rocket: ReturnType<typeof createRocketScene> | null = null
+  rocketModel.then((geometry) => { if (geometry && !gone) rocket = createRocketScene(geometry, sky) })
+
   const start = performance.now()
   let last = start
   let gone = false
   function frame(now: number) {
     const ms = now - start
-    const dt = (now - last) / 1000
+    const dt = Math.min(0.05, (now - last) / 1000)
     last = now
-    ctx.clearRect(0, 0, w, h)
-    // the dark sky slowly covers the (now grey) page
-    ctx.fillStyle = SPACE
-    ctx.globalAlpha = smooth(clamp(ms / FADE_END))
-    ctx.fillRect(0, 0, w, h)
-    // 2) stars: fade in drifting, then streak past faster and faster after blast-off
-    const speed = 60 + ease(clamp((ms - BLAST) / (END - BLAST - 100))) * 8940 // ends at 9000, the landing's cruise speed
-    drawStars(ctx, stars, w, h, speed, dt, clamp((ms - STARS_IN) / 500))
-    // 3) the rocket: glides in, rumbles, then blasts off to the right
-    const shake = ms < BLAST ? (Math.random() - 0.5) * 6 * clamp((ms - GLIDE_START) / 600) : (Math.random() - 0.5) * 3
-    let x: number
-    if (ms < GLIDE_START) x = -260                                                          // waiting off-screen
-    else if (ms < RUMBLE) x = -260 + (w * 0.28 + 260) * (1 - Math.pow(1 - (ms - GLIDE_START) / (RUMBLE - GLIDE_START), 3))
-    else if (ms < BLAST) x = w * 0.28
-    else x = w * 0.28 + Math.pow((ms - BLAST) / (END - BLAST - 150), 2.4) * (w * 0.9)
-    rocket.style.transform = `translate(${x + shake}px, calc(-50% + ${shake}px))`
-    // 4) a soft pink-white flash right at blast-off, fading back into streaking
-    //    space, so the hand-off to the workspace (same dark sky) is seamless
-    const f = (ms - BLAST - 50) / 550
-    const flash = f > 0 && f < 1 ? Math.sin(f * Math.PI) * 0.85 : 0
-    if (flash > 0) {
-      ctx.fillStyle = '#fff4fa'
-      ctx.globalAlpha = flash
-      ctx.fillRect(0, 0, w, h)
-      ctx.globalAlpha = 1
+    drawSky(ms, dt)
+    if (rocket) {
+      const flight = between(ms, [ROCKET_IN, ROCKET_GONE])
+      rocket.update({
+        seconds: ms / 1000,
+        progress: 0.15 * flight + 0.85 * easeIn(flight), // steady at first, then pulled in hard
+        turns: easeIn(between(ms, [SPIN_START, ROCKET_GONE])) * 2.75,
+        alpha: between(ms, [ROCKET_IN, ROCKET_IN + 220]) * (1 - between(ms, [ROCKET_GONE - 120, ROCKET_GONE])),
+      })
     }
     if (ms >= END && !gone) { gone = true; window.location.href = url; return }
     if (!gone) requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
-  // if the visitor comes Back to this page later, don't leave the overlay up
+
+  // if the visitor comes Back to this page later, put everything back
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) { canvas.remove(); rocket.remove(); document.body.style.overflow = ''; if (page) { page.style.filter = ''; page.style.transition = '' } }
+    if (!event.persisted) return
+    sky.remove()
+    rocket?.dispose()
+    Object.assign(page.style, { transform: '', filter: '', transition: '', transformOrigin: '' })
+    document.documentElement.style.background = behind.html
+    document.body.style.background = behind.body
+    document.body.style.overflow = ''
+    document.body.style.cursor = ''
+    delete document.documentElement.dataset.warping
   }, { once: true })
 }
 
-// The landing (streaks slowing down on the workspace) lives in an inline
+// The landing (space opening up on the workspace) lives in an inline
 // script at the top of workspace.html, so it starts on the very first frame.
