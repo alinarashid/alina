@@ -261,7 +261,7 @@ export function Gallery() {
             <p>That's the hall, for now.</p>
             <p className="gallery__end-title">Say hi.</p>
             <ContactLinks className="contact--big" />
-            <p className="gallery__end-warp">or come see where I make things:</p>
+            <p className="gallery__end-warp">or come see where I make things (swipe left, or tap):</p>
             <WarpButton className="warp-button--big" />
           </div>
         </div>
@@ -270,7 +270,10 @@ export function Gallery() {
         <ContactLinks className="contact--bar" />
 
         {/* Bottom-right: the rocket ride to the 3D workspace */}
-        <WarpButton className="gallery__warp" />
+        <div className="gallery__warp">
+          <WarpButton />
+          <span className="warp-hint">or swipe ←</span>
+        </div>
 
         {/* Back home */}
         <button type="button" className="gallery__home" onClick={goHome}>
