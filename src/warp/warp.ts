@@ -40,13 +40,14 @@ function makeStars(w: number, h: number, count = 420): Star[] {
 }
 
 // Moving right = stars rush left, with streaks trailing behind them (to the right)
-function drawStars(ctx: CanvasRenderingContext2D, stars: Star[], w: number, h: number, speed: number, dt: number) {
+// fade: 0 = invisible, 1 = fully bright (used to let the stars twinkle in)
+function drawStars(ctx: CanvasRenderingContext2D, stars: Star[], w: number, h: number, speed: number, dt: number, fade = 1) {
   for (const star of stars) {
     star.x -= speed * star.depth * dt
     const tail = Math.max(1.5, speed * star.depth * 0.045)
     if (star.x + tail < 0) { star.x = w + Math.random() * w * 0.3; star.y = Math.random() * h }
     ctx.strokeStyle = star.color
-    ctx.globalAlpha = 0.35 + star.depth * 0.65
+    ctx.globalAlpha = (0.35 + star.depth * 0.65) * fade
     ctx.lineWidth = 0.6 + star.depth * 1.6
     ctx.beginPath()
     ctx.moveTo(star.x, star.y)
@@ -104,46 +105,63 @@ export function warpTo(url: string) {
   document.body.append(rocket)
   document.body.style.overflow = 'hidden'
 
-  const DURATION = 1900
+  // The ride, in milliseconds:
+  const FADE_END = 900     // 0 → 900: the page's colours melt into black
+  const STARS_IN = 700     // stars start to twinkle in as it gets dark
+  const GLIDE_START = 1000 // then the rocket glides in from the left…
+  const RUMBLE = 1500      // …rumbles in place…
+  const BLAST = 2100       // …and blasts off to the right
+  const END = 2850         // full warp → next page
+
+  // 1) the colours drain out of the page while it dims (CSS does this part)
+  const page = document.getElementById('root')
+  if (page) {
+    page.style.transition = `filter ${FADE_END}ms ease-in-out`
+    page.style.filter = 'saturate(0) brightness(0.25)'
+  }
+
+  const smooth = (x: number) => x * x * (3 - 2 * x) // gentle ease in and out
+  const clamp = (x: number) => Math.min(1, Math.max(0, x))
   const start = performance.now()
   let last = start
   let gone = false
   function frame(now: number) {
-    const t = (now - start) / DURATION
+    const ms = now - start
     const dt = (now - last) / 1000
     last = now
-    // 1) the page fades into space
-    ctx.globalAlpha = 1
+    ctx.clearRect(0, 0, w, h)
+    // the dark sky slowly covers the (now grey) page
     ctx.fillStyle = SPACE
-    ctx.globalAlpha = Math.min(1, t / 0.18)
+    ctx.globalAlpha = smooth(clamp(ms / FADE_END))
     ctx.fillRect(0, 0, w, h)
-    ctx.globalAlpha = 1
-    // 2) stars: drifting, then streaking past faster and faster
-    const speed = 60 + ease(Math.min(1, t / 0.85)) * 8940 // ends at 9000, the landing's cruise speed
-    drawStars(ctx, stars, w, h, speed, dt)
-    // 3) the rocket: flies in, rumbles, then blasts off to the right
-    const shake = t < 0.55 ? (Math.random() - 0.5) * 6 * Math.min(1, t / 0.3) : (Math.random() - 0.5) * 3
+    // 2) stars: fade in drifting, then streak past faster and faster after blast-off
+    const speed = 60 + ease(clamp((ms - BLAST) / (END - BLAST - 100))) * 8940 // ends at 9000, the landing's cruise speed
+    drawStars(ctx, stars, w, h, speed, dt, clamp((ms - STARS_IN) / 500))
+    // 3) the rocket: glides in, rumbles, then blasts off to the right
+    const shake = ms < BLAST ? (Math.random() - 0.5) * 6 * clamp((ms - GLIDE_START) / 600) : (Math.random() - 0.5) * 3
     let x: number
-    if (t < 0.25) x = -260 + (w * 0.28 + 260) * (1 - Math.pow(1 - t / 0.25, 3)) // glides in
-    else if (t < 0.55) x = w * 0.28                                              // rumbles in place
-    else x = w * 0.28 + Math.pow((t - 0.55) / 0.35, 2.4) * (w * 0.9)            // blasts off
+    if (ms < GLIDE_START) x = -260                                                          // waiting off-screen
+    else if (ms < RUMBLE) x = -260 + (w * 0.28 + 260) * (1 - Math.pow(1 - (ms - GLIDE_START) / (RUMBLE - GLIDE_START), 3))
+    else if (ms < BLAST) x = w * 0.28
+    else x = w * 0.28 + Math.pow((ms - BLAST) / (END - BLAST - 150), 2.4) * (w * 0.9)
     rocket.style.transform = `translate(${x + shake}px, calc(-50% + ${shake}px))`
     // 4) a soft pink-white flash right at blast-off, fading back into streaking
     //    space, so the hand-off to the workspace (same dark sky) is seamless
-    const flash = t > 0.55 && t < 0.85 ? Math.sin(((t - 0.55) / 0.3) * Math.PI) * 0.85 : 0
+    const f = (ms - BLAST - 50) / 550
+    const flash = f > 0 && f < 1 ? Math.sin(f * Math.PI) * 0.85 : 0
     if (flash > 0) {
       ctx.fillStyle = '#fff4fa'
       ctx.globalAlpha = flash
       ctx.fillRect(0, 0, w, h)
       ctx.globalAlpha = 1
     }
-    if (t >= 1 && !gone) { gone = true; window.location.href = url; return }
+    if (ms >= END && !gone) { gone = true; window.location.href = url; return }
     if (!gone) requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
   // if the visitor comes Back to this page later, don't leave the overlay up
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) { canvas.remove(); rocket.remove(); document.body.style.overflow = '' }
+    if (event.persisted) { canvas.remove(); rocket.remove(); document.body.style.overflow = ''; if (page) { page.style.filter = ''; page.style.transition = '' } }
   }, { once: true })
 }
 
