@@ -656,3 +656,9 @@ html, body { overscroll-behavior-x: none; }
 .gallery__end-warp { margin-top: 28px !important; font-size: 1.2rem; }
 .warp-button--big { margin-top: 10px; font-size: 0.95rem; min-height: 52px; padding: 0 22px; }
 @media (prefers-reduced-motion: reduce) { .warp-button:hover span { animation: none; } }
+
+/* The swipe to the workspace: the words and buttons on top of the liquid
+   fade away, so only the liquid is left being dragged (src/warp/warp.ts) */
+html.warp-swiping .hero > :not(.hero__paint),
+html.warp-swiping .gallery__warp { opacity: 0 !important; transition: opacity 0.6s ease; pointer-events: none; }
+html.warp-swiping .lens-layer { opacity: 0; transition: opacity 0.4s ease; } /* hide the glass cursor during the ride */

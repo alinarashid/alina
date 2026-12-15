@@ -69,6 +69,8 @@ export function usePaintCanvas() {
       uChalk: { value: paintSettings.chalk },
       uLight: { value: isChalk ? 1 : 0 },
       uDiveColor: { value: color(GALLERY_WHITE) },
+      uSweep: { value: 0 },
+      uSweepFade: { value: 0 },
       uBase: { value: color(paintColors.base) },
       uMain: { value: color(paintColors.main) },
       uSoft: { value: color(paintColors.soft) },
@@ -181,7 +183,7 @@ export function usePaintCanvas() {
     }
 
     function onPointerMove(event: PointerEvent) {
-      if (!canvas) return
+      if (!canvas || sweepStart) return // mid-swipe to the workspace: the swipe is in charge
       const box = canvas.getBoundingClientRect()
       const x = (event.clientX - box.left) / box.width
       const y = 1 - (event.clientY - box.top) / box.height // flip: WebGL's y goes up
@@ -203,6 +205,19 @@ export function usePaintCanvas() {
       mouse.targetX = x
       mouse.targetY = y
     }
+
+    // The swipe to the workspace (src/warp/warp.ts asks for it): drag the
+    // liquid to the left over `duration` ms, like your hand pulling it.
+    let sweepStart = 0
+    let sweepDuration = 1
+    function onLiquidSweep(event: Event) {
+      sweepStart = performance.now()
+      sweepDuration = (event as CustomEvent<{ duration: number }>).detail?.duration ?? 2500
+      meltTarget = 1          // whatever's left of your name goes with it
+      mouse.targetX = -0.4    // the liquid leans left, as if the cursor pulled it there
+      mouse.targetY = 0.5
+    }
+    window.addEventListener('liquid-sweep', onLiquidSweep)
 
     // ── 5. The animation loop ──────────────────────────────
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -273,6 +288,13 @@ export function usePaintCanvas() {
           ? 4 * headProgress ** 3
           : 1 - (-2 * headProgress + 2) ** 3 / 2
 
+      if (sweepStart) {
+        const k = Math.min(1, (now - sweepStart) / sweepDuration)
+        const ease = (x: number) => x * x * (3 - 2 * x)
+        uniforms.uSweep.value = ease(k)                                      // the drag
+        uniforms.uSweepFade.value = ease(Math.max(0, (k - 0.3) / 0.7))       // the black following it, slowly
+      }
+
       uniforms.uTime.value = reducedMotion ? 0 : liquidTime
       uniforms.uMouse.value.set(mouse.smoothX, mouse.smoothY)
       uniforms.uMelt.value = reducedMotion ? 0 : melt
@@ -331,6 +353,7 @@ export function usePaintCanvas() {
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('liquid-sweep', onLiquidSweep)
       clearTimeout(idleTimer)
       document.removeEventListener('visibilitychange', restart)
       head.dispose()

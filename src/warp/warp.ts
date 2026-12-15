@@ -2,9 +2,9 @@
 // warp.ts
 // The rocket ride from the portfolio to the workspace.
 //
-//   1. The page drifts gently to the left. The head and words melt away,
-//      so you only see the colours… and then the colours slowly morph
-//      out into black, and the black stays for a moment.
+//   1. The liquid gets dragged to the left, like your hand pulling it
+//      (src/paint: the shader smears it into streaks). The colours drain
+//      away to the left and the black stays behind.
 //   2. Stars twinkle in. The glass rocket (rocket3d.ts) glides in,
 //      sways gently, rumbling…
 //   3. …and blasts off to the right. The stars stretch into streaks,
@@ -21,13 +21,12 @@ const SPACE = '#0b0a1a'   // the night sky colour, same as the workspace
 const COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
 
 // The ride, in milliseconds:
-const MELT = 1300        // 0 → 1300: drifting left, head and words melt into just colours
-const MORPH_END = 2900   // 1300 → 2900: the colours slowly morph out into black
-const STARS_IN = 2700    // stars twinkle in on the black
-const GLIDE_START = 3200 // the rocket glides in from the left…
-const SWAY = 4200        // …sways in place, rumbling…
-const BLAST = 5400       // …and blasts off to the right
-const END = 6500         // full warp → next page
+const MORPH_END = 3600   // 0 → 3600: the liquid is dragged left, the colours drain into black
+const STARS_IN = 3400    // stars twinkle in on the black
+const GLIDE_START = 3900 // the rocket glides in from the left…
+const SWAY = 4900        // …sways in place, rumbling…
+const BLAST = 6100       // …and blasts off to the right
+const END = 7200         // full warp → next page
 const CRUISE = 9000      // star speed at the hand-off (the landing starts at this speed)
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -76,24 +75,24 @@ export function warpTo(url: string) {
   const w = window.innerWidth
   const h = window.innerHeight
 
-  // ── 1. Drift left, melt, morph into black (moves the real page) ──
+  // ── 1. Drag the liquid to the left ────────────────────────────
   const page = document.getElementById('root')!
-  const box = page.getBoundingClientRect()
   const before = { html: document.documentElement.style.background, body: document.body.style.background }
-  document.documentElement.style.background = '#000000' // what the page leaves behind as it drifts: plain black
+  document.documentElement.style.background = '#000000'
   document.body.style.background = '#000000'
   document.body.style.overflow = 'hidden'
-  page.style.transformOrigin = `${w / 2 - box.left}px ${h / 2 - box.top}px` // the middle of the screen
-  const melted = MELT / MORPH_END
-  const pageRide = page.animate([
-    { offset: 0, transform: 'translateX(0) scale(1)', filter: 'blur(0px) saturate(1) brightness(1) hue-rotate(0deg)' },
-    // the head and words blur away: just the colours are left
-    { offset: melted, transform: 'translateX(-16vw) scale(1.06)', filter: 'blur(22px) saturate(1.35) brightness(0.95) hue-rotate(0deg)', easing: 'ease-in-out' },
-    // the colours keep drifting and slowly morph, shifting hue as they fade…
-    { offset: melted + (1 - melted) * 0.6, transform: 'translateX(-27vw) scale(1.16)', filter: 'blur(36px) saturate(1.1) brightness(0.55) hue-rotate(30deg)', easing: 'ease-in' },
-    // …out into black
-    { offset: 1, transform: 'translateX(-34vw) scale(1.25)', filter: 'blur(48px) saturate(0.7) brightness(0) hue-rotate(50deg)' },
-  ], { duration: MORPH_END, fill: 'forwards' })
+  document.documentElement.classList.add('warp-swiping') // the words on top fade out (styles.css)
+  let pageRide: Animation | null = null
+  const onTheLiquid = window.scrollY < h * 0.6 // still on the homepage's liquid (not down in the gallery)
+  if (onTheLiquid) {
+    window.dispatchEvent(new CustomEvent('liquid-sweep', { detail: { duration: MORPH_END - 100 } }))
+  } else {
+    // in the gallery there's no liquid to drag: the page itself slides off to the left
+    pageRide = page.animate([
+      { transform: 'translateX(0)', opacity: 1 },
+      { transform: 'translateX(-60vw)', opacity: 0 },
+    ], { duration: MORPH_END - 400, easing: 'cubic-bezier(0.5, 0, 0.75, 0.4)', fill: 'forwards' })
+  }
 
   // ── The sky (2D canvas): the black coming in, stars, the flash ──
   const sky = document.createElement('canvas')
@@ -175,8 +174,8 @@ export function warpTo(url: string) {
     if (!event.persisted) return
     sky.remove()
     rocket?.dispose()
-    pageRide.cancel()
-    page.style.transformOrigin = ''
+    pageRide?.cancel()
+    document.documentElement.classList.remove('warp-swiping')
     document.documentElement.style.background = before.html
     document.body.style.background = before.body
     document.body.style.overflow = ''

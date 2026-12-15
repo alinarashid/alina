@@ -31,6 +31,8 @@ const fieldChunk = /* glsl */ `
   uniform float uChalk;       // chalk dust on the dark water (0 = smooth black)
   uniform float uDive;        // 0..1: scrolling "into the head" (zoom in, then fade out)
   uniform vec3 uDiveColor;    // what the dive fades into: the gallery's chalk white
+  uniform float uSweep;       // 0..1: the swipe to the workspace drags the liquid left
+  uniform float uSweepFade;   // 0..1: the black spreading in from the right behind it
 
   uniform vec3 uBase;
   uniform vec3 uMain;
@@ -83,7 +85,20 @@ const fieldChunk = /* glsl */ `
   float shortSide() { return min(uResolution.x, uResolution.y); }
   // While diving, we zoom INTO the liquid (everything grows toward the center).
   float diveZoom() { return 1.0 + uDive * uDive * 2.5; }
-  vec2 pixelToPoint(vec2 pixel) { return (pixel - 0.5 * uResolution) / shortSide() / diveZoom(); }
+  // The swipe to the workspace: like a hand dragging the liquid to the left.
+  // We read the liquid from further RIGHT, so everything slides LEFT. Different
+  // heights slide at different speeds (lanes), and it all stretches out into
+  // long streaks, so it smears like paint instead of moving as one picture.
+  vec2 swipeDrag(vec2 p) {
+    if (uSweep <= 0.0) return p;
+    float s = uSweep;
+    float lane = layeredNoise(vec2(p.y * 2.4, 3.7));          // 0..1, changes with height
+    float drag = s * s * (0.7 + lane * 1.5);                   // how far this lane has slid
+    p.x = p.x * (1.0 - 0.5 * s) + drag;                       // slide + stretch sideways
+    p.y += (layeredNoise(vec2(p.x * 0.8, p.y * 1.4 + 7.0)) - 0.5) * 0.3 * s; // a little wobble
+    return p;
+  }
+  vec2 pixelToPoint(vec2 pixel) { return swipeDrag((pixel - 0.5 * uResolution) / shortSide() / diveZoom()); }
   vec2 mousePoint() { return (uMouse * uResolution - 0.5 * uResolution) / shortSide() / diveZoom(); }
 
   // Everything we learn about the liquid at one point.
@@ -162,6 +177,12 @@ const fieldChunk = /* glsl */ `
     // The end of the dive: everything fades into the gallery's chalk white,
     // so you come out of the head into a bright white room.
     color = mix(color, uDiveColor, smoothstep(0.5, 0.88, uDive));
+
+    // The swipe: the colours drain away to the left, leaving the black behind.
+    // A soft edge travels from the right side of the screen to the left.
+    float across = pixel.x / uResolution.x;                   // 0 = left edge, 1 = right edge
+    float front = mix(1.35, -0.45, uSweepFade);
+    color *= 1.0 - smoothstep(front - 0.45, front + 0.45, across); // a wide, soft edge
     float grain = random(pixel + uGrainSeed * 311.7);
     color += (grain - 0.5) * uGrain;
     return color;
@@ -200,7 +221,8 @@ export const backgroundFragment = /* glsl */ `
     // Like chalk dust dropped in water and stirred:
     //   first it SWIRLS and picks up the water's colors,
     //   then it breaks apart and becomes part of the solution.
-    vec2 screenUV = pixel / uResolution;
+    // (worked out from point, so the swipe drags your name along with the liquid)
+    vec2 screenUV = (point * shortSide() * diveZoom() + 0.5 * uResolution) / uResolution;
     vec2 fromMouse = point - mouse;
     float nearCursor = exp(-dot(fromMouse, fromMouse) * 6.0);
     float melt = clamp(uMelt * (1.0 + 0.6 * nearCursor), 0.0, 1.0);
