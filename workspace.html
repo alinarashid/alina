@@ -22,11 +22,13 @@
          (The take-off half is in src/warp/warp.ts. Same colors and speed.) -->
     <script>
       (function () {
-        var cameByRocket = false
-        try { cameByRocket = sessionStorage.getItem('alina-warp') === '1'; sessionStorage.removeItem('alina-warp') } catch (e) {}
-        if (!cameByRocket || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        // the rocket ride leaves the homepage's background colour here, so the sky matches
+        var sky = null
+        try { sky = sessionStorage.getItem('alina-warp'); sessionStorage.removeItem('alina-warp') } catch (e) {}
+        if (!sky || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
-        var SPACE = '#0b0a1a'
+        var SPACE = /^#[0-9a-f]{6}$/i.test(sky) ? sky : '#0b0a1a'
+        document.documentElement.style.background = SPACE
         var COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
         var CRUISE = 9000      // full warp speed (same as the end of the take-off)
         var LANDING_MS = 1300  // how long slowing down takes

@@ -16,9 +16,10 @@
 // ─────────────────────────────────────────────────────────────
 
 import { createRocketScene, preloadRocket } from './rocket3d'
+import { paintColors } from '../paint/palette'
 
 const FLAG = 'alina-warp' // remembers "came by rocket" for the next page
-const SPACE = '#0b0a1a'   // the night sky colour, same as the workspace
+const SPACE = paintColors.base // the night sky = the homepage's background colour (the liquid's deep water)
 const COLORS = ['#ffffff', '#ffd6e8', '#d9ccff', '#c9f1f4', '#fff1c9']
 
 // The ride, in milliseconds:
@@ -65,7 +66,8 @@ export function warpTo(url: string) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { window.location.href = url; return }
   if (document.documentElement.dataset.warping) return // already on our way
   document.documentElement.dataset.warping = '1'
-  try { sessionStorage.setItem(FLAG, '1') } catch { /* private mode: no landing effect, that's fine */ }
+  // the workspace lands in this same sky colour
+  try { sessionStorage.setItem(FLAG, SPACE) } catch { /* private mode: no landing effect, that's fine */ }
   // start fetching the next page now, so it's ready when we arrive
   const prefetch = document.createElement('link')
   prefetch.rel = 'prefetch'
@@ -79,8 +81,8 @@ export function warpTo(url: string) {
   // ── 1. Drag the liquid to the left ────────────────────────────
   const page = document.getElementById('root')!
   const before = { html: document.documentElement.style.background, body: document.body.style.background }
-  document.documentElement.style.background = '#000000'
-  document.body.style.background = '#000000'
+  document.documentElement.style.background = SPACE
+  document.body.style.background = SPACE
   document.body.style.overflow = 'hidden'
   document.documentElement.classList.add('warp-swiping') // the words on top fade out (styles.css)
   let pageRide: Animation | null = null

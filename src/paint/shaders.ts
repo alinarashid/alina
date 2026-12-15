@@ -178,11 +178,11 @@ const fieldChunk = /* glsl */ `
     // so you come out of the head into a bright white room.
     color = mix(color, uDiveColor, smoothstep(0.5, 0.88, uDive));
 
-    // The swipe: the colours drain away to the left, leaving the black behind.
+    // The swipe: the colours drain away to the left, leaving just the background colour.
     // A soft edge travels from the right side of the screen to the left.
     float across = pixel.x / uResolution.x;                   // 0 = left edge, 1 = right edge
     float front = mix(1.35, -0.45, uSweepFade);
-    color *= 1.0 - smoothstep(front - 0.45, front + 0.45, across); // a wide, soft edge
+    color = mix(color, uBase, smoothstep(front - 0.45, front + 0.45, across)); // a wide, soft edge; leaves the plain background colour
     float grain = random(pixel + uGrainSeed * 311.7);
     color += (grain - 0.5) * uGrain;
     return color;
