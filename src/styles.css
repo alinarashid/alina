@@ -611,7 +611,7 @@ html.lens-active * {
   .contact--bar { display: none; } /* the links are at the end of the list instead */
   .gallery__room { position: relative; height: auto; overflow: visible; padding: 0 0 120px; }
   .gallery__nav { position: sticky; top: 0; margin: 0 0 40px; justify-content: flex-start; overflow-x: auto; }
-  .gallery__track { flex-direction: column; width: auto; padding: 0 20px; gap: 72px; }
+  .gallery__track { flex-direction: column; align-items: stretch; width: auto; padding: 0 20px; gap: 72px; } /* stretch: a wide preview can't make its piece wider than the phone */
   .gallery__welcome, .gallery__end, .workbench { width: auto; }
   .piece { flex-direction: column; align-items: stretch; opacity: 1; transform: none; }
   .piece__frame { width: 100%; }
@@ -652,5 +652,45 @@ html, body { overscroll-behavior-x: none; }
 /* The swipe to the workspace: the words and buttons on top of the liquid
    fade away, so only the liquid is left being dragged (src/warp/warp.ts) */
 html.warp-swiping .hero > :not(.hero__paint),
-html.warp-swiping .gallery__warp { opacity: 0 !important; transition: opacity 0.6s ease; pointer-events: none; }
+html.warp-swiping .gallery__warp,
+html.warp-swiping .swipe-hint { opacity: 0 !important; transition: opacity 0.6s ease; pointer-events: none; }
 html.warp-swiping .lens-layer { opacity: 0; transition: opacity 0.4s ease; } /* hide the glass cursor during the ride */
+
+/* ── "swipe ← to my workspace" on the right edge (SwipeHint.tsx) ──
+   Plain small text, the same look as "or swipe ←" (.warp-hint). */
+.swipe-hint {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 50;                           /* over the page, under the loader */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px;                    /* invisible: just makes it easier to tap */
+  color: #fff;
+  mix-blend-mode: difference;            /* flips by itself: light on the dark liquid, dark on the white gallery */
+  opacity: 0.7;
+  font: 600 0.7rem/1 var(--font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  animation: swipe-hint-in 0.6s ease;
+  transition: opacity 0.6s ease;
+}
+.swipe-hint:hover,
+.swipe-hint:focus-visible { opacity: 1; }
+.swipe-hint__text { writing-mode: vertical-rl; }
+.swipe-hint__arrow { animation: swipe-hint-nudge 1.8s ease-in-out infinite; }
+@keyframes swipe-hint-in { from { opacity: 0; } }
+@keyframes swipe-hint-nudge { 0%, 100% { transform: translateX(3px); } 50% { transform: translateX(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .swipe-hint, .swipe-hint__arrow { animation: none; }
+}
+/* Phones: the page leaves it a strip on the right, so it covers nothing */
+@media (max-width: 760px) {
+  .swipe-hint { padding: 12px 8px; }
+  .gallery__track { padding-right: 38px; }
+  .terminal { right: 38px; }
+}

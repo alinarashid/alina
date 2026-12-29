@@ -8,6 +8,7 @@ import { Loader } from './components/Loader'
 import { LiquifyLens } from './components/LiquifyLens'
 import { PaintHero } from './components/PaintHero'
 import { Gallery } from './components/Gallery'
+import { SwipeHint } from './components/SwipeHint'
 
 export default function App() {
   const [loading, setLoading] = useState(true)
@@ -32,6 +33,7 @@ export default function App() {
         {/* Where the dive lands: the walk-through gallery inside the brain. */}
         <Gallery />
       </main>
+      {!loading && <SwipeHint />}
     </>
   )
 }
