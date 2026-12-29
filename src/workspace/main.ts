@@ -448,16 +448,17 @@ async function start() {
   })
 
   // ── Room for the welcome text ───────────────────────────────
-  // While it's open (on wide screens), the picture sits a little to the right,
-  // so the text on the left doesn't cover the TV. Then it glides to the middle.
-  const introShift = () => (introOpen && window.innerWidth > 760 ? 0.1 : 0) // part of the screen's width
+  // While it's open, the picture sits a little to the right (on phones: a little
+  // higher), so the text doesn't cover the TV. Then it glides to the middle.
+  const introShift = () => (introOpen ? 0.1 : 0) // part of the screen's width (or height)
   let shift = introShift()
   function shiftTV(dt: number) {
     const goal = introShift()
     if (shift === goal && goal === 0) return // nothing to do any more
     shift = reducedMotion || Math.abs(goal - shift) < 0.0005 ? goal : shift + (goal - shift) * Math.min(1, dt * 4)
     const w = window.innerWidth, h = window.innerHeight
-    if (shift) camera.setViewOffset(w, h, -shift * w, 0, w, h)
+    const phone = w <= 760
+    if (shift) camera.setViewOffset(w, h, phone ? 0 : -shift * w, phone ? shift * h : 0, w, h)
     else camera.clearViewOffset()
   }
 

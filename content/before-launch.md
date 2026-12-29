@@ -2,7 +2,7 @@
 
 Everything that has to happen **before the site goes on Vercel**, in order.
 Tick things off as you go: `- [ ]` → `- [x]`.
-(Updated Dec 15, 2026.)
+(Updated Dec 29, 2026.)
 
 ---
 
@@ -13,6 +13,11 @@ Tick things off as you go: `- [ ]` → `- [x]`.
 - [x] Gallery frames: Bloom, Aurora, Travel Log, Lunna, HabibVerse, EDGAR MCP, Toasty, Accounting Ledger
 - [x] Workspace: TV in space, cozy room, stickers, real card text, photo wall, cork board, music, welcome terminal
 - [x] "visit my work·space 🚀" button + rocket ride from the gallery
+- [x] Loader waits for the whole gallery; no scrolling or swiping until it's done
+- [x] "swipe ← to my workspace" hint on the right edge
+- [x] Smooth landing: no freeze between the rocket leaving and the stars landing
+- [x] Workspace welcome text on the side, TV fully visible
+- [x] Workspace placeholder sweep ("coming soon" and leftovers removed)
 
 ---
 
@@ -23,12 +28,12 @@ Tick things off as you go: `- [ ]` → `- [x]`.
 - [ ] Open lunna-lac.vercel.app and check the chat still answers
 
 ### Get the code onto GitHub
-- [ ] Push the workspace branch: `git push origin workspace` (3 commits waiting)
-- [ ] Merge it into main (main is 24 commits behind):
+- [x] Push the workspace branch
+- [ ] Merge it into main:
   ```
   git checkout main && git merge workspace && git push
   ```
-- [ ] Run `npm install` once, then `npm run build`, and make sure it finishes with no errors
+- [x] `npm run build` finishes with no errors
 
 ### Speed (big files)
 - [ ] **3D head is 16 MB**: shrink to under 3 MB (Claude can compress it) or swap in the designer's new head
@@ -40,10 +45,11 @@ Tick things off as you go: `- [ ]` → `- [x]`.
 - [ ] **Travel Log:** swap the Kuala Lumpur stock photo for one of yours (or drop that page)
 - [ ] **HabibVerse:** confirm the team names on the label/README ("Bilal Haider" on the poster vs "Muhammad Bilal")
 - [ ] Read every project blurb, title, year and link once (`src/content/projects.ts`)
-- [ ] Workbench (Taste, Market Symphony, Air): update statuses, or hide the unfinished ones
+- [ ] Workbench (Taste, Market Symphony, Air): update statuses, or hide the unfinished ones (the dates, Dec 14–Jan 3, are passing)
 
 ### Sharing basics
-- [ ] Add a page description + social preview image (what shows when you paste the link on LinkedIn) + a favicon (Claude can do this)
+- [x] A favicon (simple "A", swap it any time)
+- [ ] Add a page description + social preview image (what shows when you paste the link on LinkedIn) (Claude can do this)
 
 ### Privacy check
 - [ ] You're OK with these being public: travel photos, the photo wall, the hackathon + group photos on the cork board (other people are in them)
@@ -52,10 +58,13 @@ Tick things off as you go: `- [ ]` → `- [x]`.
 
 ## 2. Test (before you share the link)
 
-- [ ] Phone: hero, terminal intro, gallery, workspace (does it load OK? can you tap things?)
-- [ ] Safari + Chrome
-- [ ] Every link: GitHub, LinkedIn, Medium, email, Résumé, each project's Live/Code
-- [ ] The rocket ride: gallery button → workspace → monitor click back to the homepage
+- [x] iPhone simulator (Safari): hero, terminal intro, ride, workspace, tapping things
+- [ ] A real phone, on mobile data (the simulator can't show real speed)
+- [x] Chrome
+- [ ] Safari on the Mac (only iPhone Safari was tested)
+- [x] Project links and GitHub links open
+- [ ] LinkedIn + Medium: click them yourself (they block automatic checks). Email too. Résumé once it's in
+- [x] The rocket ride: gallery button → workspace → monitor click back to the homepage
 
 ## 3. Go live
 
@@ -74,6 +83,6 @@ Tick things off as you go: `- [ ]` → `- [x]`.
 - [ ] EDGAR MCP: check the date filter, then re-record its replay
 - [ ] Lunna `?demo` mode (open straight on the dashboard)
 - [ ] Travel Log on GitHub (it's only on your Mac)
-- [ ] Workspace: mute button, toggles without the card, phone tweaks
+- [ ] Workspace: mute button, toggles without the card, phone wording (hints say "scroll" and "click"; on a phone it's pinch and tap)
 - [ ] HabibVerse gameplay video, if the Unity project turns up
 - [ ] Delete the 4 `.patch` files from ~/Projects (they're pushed now)

@@ -28,12 +28,7 @@ function insideSideScroller(target: EventTarget | null) {
 }
 
 export function enableSwipeToWarp(url: string) {
-  let launched = false
-  const launch = () => {
-    if (launched) return
-    launched = true
-    warpTo(url)
-  }
+  const launch = () => warpTo(url) // (does nothing if a ride is already going)
 
   // Trackpad: add up the sideways movement while it's clearly sideways
   let total = 0

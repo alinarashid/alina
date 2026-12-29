@@ -191,6 +191,7 @@ export function warpTo(url: string) {
     document.body.style.background = before.body
     document.body.style.overflow = ''
     delete document.documentElement.dataset.warping
+    window.dispatchEvent(new Event('liquid-reset')) // src/paint/usePaintCanvas.ts
   }, { once: true })
 }
 

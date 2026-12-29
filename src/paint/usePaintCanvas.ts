@@ -216,6 +216,14 @@ export function usePaintCanvas() {
       meltTarget = 1          // whatever's left of your name goes with it
     }
     window.addEventListener('liquid-sweep', onLiquidSweep)
+    // Came back with the browser's Back button: pour the liquid back in
+    function onLiquidReset() {
+      sweepStart = 0
+      uniforms.uSweep.value = 0
+      uniforms.uSweepFade.value = 0
+      mouse.targetX = 0.5
+    }
+    window.addEventListener('liquid-reset', onLiquidReset)
 
     // ── 5. The animation loop ──────────────────────────────
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -335,7 +343,11 @@ export function usePaintCanvas() {
     // and only then tell the loader the liquid is ready.
     renderer.compile(scene, camera)
     resize()
-    window.addEventListener('resize', resize)
+    // Re-measure whenever the canvas itself changes size. (Not the window's
+    // "resize": iPhone Safari settles the page size late without telling us,
+    // which left the head squashed.)
+    const sizeWatcher = new ResizeObserver(resize)
+    sizeWatcher.observe(canvas)
     window.addEventListener('pointermove', onPointerMove)
     // Reduced motion has no animation loop, so redraw on scroll instead.
     const onScroll = () => reducedMotion && drawFrame()
@@ -356,10 +368,11 @@ export function usePaintCanvas() {
       disposed = true
       cancelAnimationFrame(frameId)
       observer.disconnect()
-      window.removeEventListener('resize', resize)
+      sizeWatcher.disconnect()
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('liquid-sweep', onLiquidSweep)
+      window.removeEventListener('liquid-reset', onLiquidReset)
       clearTimeout(idleTimer)
       document.removeEventListener('visibilitychange', restart)
       head.dispose()
