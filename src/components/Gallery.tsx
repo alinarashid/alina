@@ -205,14 +205,7 @@ export function Gallery() {
                     {project.links?.live ? 'Click to try it ↗' : 'See it on GitHub ↗'}
                   </span>
                 </a>
-              ) : (
-                // The framed artwork (a placeholder until we add real screenshots/videos)
-                <div className="piece__frame">
-                  <div className="piece__art" aria-hidden="true">
-                    <span>{project.title.charAt(0)}</span>
-                  </div>
-                </div>
-              )}
+              ) : null}
 
               {/* The museum wall label */}
               <div className="piece__label">

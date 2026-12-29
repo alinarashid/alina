@@ -9,7 +9,6 @@
   --ink-rgb: 7, 7, 9;      /* same colors as numbers, for see-through versions */
   --paper-rgb: 245, 239, 230;
   --frame: #121216;        /* gallery frame */
-  --frame-deep: #0e0e12;   /* the dark part of the placeholder art */
   --frame-shadow: rgba(0, 0, 0, 0.9);
   --term-user: #7ee2a8;
   --term-path: #7aa7ff;
@@ -30,7 +29,6 @@
   --ink-rgb: 236, 232, 224;
   --paper-rgb: 24, 24, 27;
   --frame: #f7f5f0;
-  --frame-deep: #f7f5f0;
   --frame-shadow: rgba(60, 50, 40, 0.25);
   --term-user: #1f8a55;
   --term-path: #2f5fcc;
@@ -574,20 +572,6 @@ html.lens-active * {
   transition: opacity 1.2s ease, transform 4.5s ease-out;
 }
 .piece__slides img.is-shown { opacity: 1; transform: scale(1); }
-
-/* Placeholder art: a big letter on the accent color, until real screenshots. */
-.piece__art {
-  height: 100%;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(80% 70% at 30% 20%, var(--accent), var(--frame-deep) 75%);
-  overflow: hidden;
-}
-.piece__art span {
-  font: 400 clamp(8rem, 14vw, 14rem) var(--font-terminal);
-  color: rgba(7, 7, 9, 0.55);
-  mix-blend-mode: multiply;
-}
 
 /* The museum wall label */
 .piece__label {

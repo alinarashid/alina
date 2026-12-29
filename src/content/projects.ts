@@ -7,7 +7,9 @@
 //   medium → the "materials" line on the label (like "oil on canvas")
 //   accent → the color of its frame art and spotlight
 //   links  → leave any out if it doesn't exist yet
-//   preview → a page to show live inside the frame (see Aurora)
+//   preview → a page to show live inside the frame (see Aurora),
+//             or slides → pictures that crossfade in it. Every framed
+//             project needs one of the two.
 // ─────────────────────────────────────────────────────────────
 
 export type Category = { id: string; label: string }
@@ -15,7 +17,6 @@ export type Category = { id: string; label: string }
 export const categories: Category[] = [
   { id: 'creative', label: 'Creative' },
   { id: 'ai', label: 'AI' },
-  { id: 'fullstack', label: 'Full-stack' },
   { id: 'java', label: 'Java' },
   { id: 'workbench', label: 'Workbench' },
 ]
@@ -28,7 +29,7 @@ export type Project = {
   blurb: string
   accent: string
   links?: { live?: string; code?: string; npm?: string }
-  // A web page shown LIVE inside the frame (instead of placeholder art).
+  // A web page shown LIVE inside the frame.
   // Clicking the frame opens links.live, so people can try it for real.
   preview?: string
   // Optional: render the preview at this width (in px) and shrink it to fit
@@ -120,16 +121,6 @@ export const projects: Project[] = [
     links: { live: 'https://lunna-lac.vercel.app', code: 'https://github.com/alinarashid/lunna' },
     preview: 'https://lunna-lac.vercel.app', // the real app, live from Vercel
     previewWidth: 1100, // shown as a mini desktop screen, not the phone layout
-  },
-
-  // ── Full-stack ──
-  {
-    title: 'LeadMap',
-    category: 'fullstack',
-    year: '2026',
-    medium: 'React, Leaflet maps, React Query',
-    blurb: 'Finds local businesses with no website, shows them on a map, and exports them as a lead list.',
-    accent: '#5fd3ff',
   },
 
   // ── Java ──

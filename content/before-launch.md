@@ -36,7 +36,7 @@ Tick things off as you go: `- [ ]` → `- [x]`.
 
 ### Content
 - [ ] **Résumé:** drop the PDF in `public/` and set `RESUME` in `src/content/contact.ts` (right now the Résumé link is empty)
-- [ ] **LeadMap:** still shows a placeholder frame → hide it, or move it to the workbench list for now
+- [x] **LeadMap:** removed from the site
 - [ ] **Travel Log:** swap the Kuala Lumpur stock photo for one of yours (or drop that page)
 - [ ] **HabibVerse:** confirm the team names on the label/README ("Bilal Haider" on the poster vs "Muhammad Bilal")
 - [ ] Read every project blurb, title, year and link once (`src/content/projects.ts`)
@@ -73,7 +73,6 @@ Tick things off as you go: `- [ ]` → `- [x]`.
 - [ ] Toasty: block duplicate toppings, then re-record its replay
 - [ ] EDGAR MCP: check the date filter, then re-record its replay
 - [ ] Lunna `?demo` mode (open straight on the dashboard)
-- [ ] LeadMap with real data → GitHub → Vercel → live frame
 - [ ] Travel Log on GitHub (it's only on your Mac)
 - [ ] Workspace: mute button, toggles without the card, phone tweaks
 - [ ] HabibVerse gameplay video, if the Unity project turns up
