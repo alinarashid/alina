@@ -42,6 +42,19 @@ export function getRocketReady() {
   later(() => preloadRocket())
 }
 
+// Download the next page and everything it needs (its code and styles) during
+// the ride. The browser keeps the files, so the next page opens straight away.
+async function fetchAhead(url: string) {
+  try {
+    const html = await (await fetch(url)).text()
+    const page = new DOMParser().parseFromString(html, 'text/html')
+    page.querySelectorAll('script[src], link[rel="modulepreload"], link[rel="stylesheet"]').forEach((el) => {
+      const file = el.getAttribute('src') ?? el.getAttribute('href')
+      if (file) fetch(file).catch(() => {}) // no luck? the next page just loads it itself
+    })
+  } catch { /* offline or blocked: the ride still works */ }
+}
+
 type Star = { x: number; y: number; depth: number; color: string }
 
 // Moving right = stars rush left, with streaks trailing behind them (to the right)
@@ -68,11 +81,7 @@ export function warpTo(url: string) {
   document.documentElement.dataset.warping = '1'
   // the workspace lands in this same sky colour
   try { sessionStorage.setItem(FLAG, SPACE) } catch { /* private mode: no landing effect, that's fine */ }
-  // start fetching the next page now, so it's ready when we arrive
-  const prefetch = document.createElement('link')
-  prefetch.rel = 'prefetch'
-  prefetch.href = url
-  document.head.append(prefetch)
+  fetchAhead(url) // start downloading the next page now, so it's ready when we arrive
   const rocketModel = preloadRocket()
 
   const w = window.innerWidth

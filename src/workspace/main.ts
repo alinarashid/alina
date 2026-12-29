@@ -16,12 +16,13 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { buildRoom, ROOM, ROOM_CENTER_X } from './room'
+import { buildRoom, ROOM, ROOM_CENTER_X, type Room } from './room'
 import { buildTV, LED_ON, LED_OFF } from './tv'
 import { createRecordPlayer } from './music'
 import { buildSpace } from './space'
 import { runIntro } from './intro'
 import { items } from './items'
+import { nextFrame, prepareShaders, revealGradually, runInSteps } from './smooth'
 import './workspace.css'
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -46,8 +47,29 @@ const OUTSIDE_LIMITS = { minDistance: 6.0, maxDistance: 15, minAzimuth: -1.0, ma
 const GO_OUTSIDE_AT = 4.85 // zooming out inside the room, past this → out through the screen
 const GO_INSIDE_AT = 6.4 // zooming in from outside, closer than this → back into the room
 
+// The fonts come from a stylesheet that loads in the background (workspace.html).
+// Wait for it first, or the browser doesn't know these fonts exist yet.
+async function loadFonts() {
+  const link = document.querySelector<HTMLLinkElement>('#fonts')
+  if (link && link.media !== 'all') {
+    await new Promise((resolve) => { link.addEventListener('load', resolve); link.addEventListener('error', resolve) })
+  }
+  await Promise.all([
+    document.fonts.load('30px "Homemade Apple"'),
+    document.fonts.load('66px VT323'),               // 404 sticker
+    document.fonts.load('800 30px "Inter Tight"'),   // DOING MY BEST
+    document.fonts.load('84px "Bagel Fat One"'),     // aquarius baby
+    document.fonts.load('84px Pacifico'),            // Sweetie patch
+  ])
+}
+
+// The order things happen in, so nothing ever freezes:
+//   1. the welcome text starts, and the stars slow down and land
+//   2. space and the TV (switched off) fade in
+//   3. the room gets built behind the dark screen, a little per frame
+//   4. pressing the red button shows static until the room is ready
 async function start() {
-  // The welcome screen types itself out right away, while the room builds behind it
+  // The welcome screen types itself out right away, while the rest loads behind it
   runIntro(() => document.querySelector<HTMLCanvasElement>('#room')?.focus())
   // Page is styled and the welcome screen is up: if you came by rocket,
   // the stars can slow down and land now (see the script in workspace.html)
@@ -56,13 +78,7 @@ async function start() {
   // Sticky notes, labels and stickers use special fonts: wait for them,
   // or the canvas would draw them in a fallback font.
   await Promise.race([
-    Promise.all([
-      document.fonts.load('30px "Homemade Apple"'),
-      document.fonts.load('66px VT323'),               // 404 sticker
-      document.fonts.load('800 30px "Inter Tight"'),   // DOING MY BEST
-      document.fonts.load('84px "Bagel Fat One"'),     // aquarius baby
-      document.fonts.load('84px Pacifico'),            // Sweetie patch
-    ]),
+    loadFonts(),
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ])
 
@@ -96,11 +112,25 @@ async function start() {
   scene.add(new THREE.HemisphereLight('#c9bce0', '#3a3036', 1.0))
 
   // ── The room ────────────────────────────────────────────────
-  const room = buildRoom()
-  scene.add(room.root)
+  // Built at the very end of start(), piece by piece. Until roomReady is
+  // true, don't touch `room`: it isn't there yet.
+  let room!: Room
+  let roomReady = false
+  // Eight dark stand-ins for the room's lights (one casts shadows, like the
+  // mushroom lamp). Everything's shader depends on HOW MANY lights there are, so
+  // with these the TV doesn't have to switch over when the real lights arrive.
+  // (Added a light to the room? Make this match, or there's a small hiccup.)
+  const standInLights = Array.from({ length: 8 }, (_, i) => {
+    const light = new THREE.PointLight('#000000', 0)
+    light.castShadow = i === 0
+    return light
+  })
+  scene.add(...standInLights)
 
   // ── The TV the room lives in, floating in space ─────────────
+  await nextFrame() // a breather, so the landing stars keep moving
   const { tv, bottom, powerButton, screenMaterial, ledMaterial, ledGlow } = buildTV(ROOM)
+  await nextFrame()
   tv.position.x = ROOM_CENTER_X // the screen lines up with the room's open front
   scene.add(tv)
   void bottom // (the TV used to sit on a surface at this height; now it floats)
@@ -254,7 +284,7 @@ async function start() {
   }
   function setLeds(on: boolean) {
     ledMaterial.color.set(on ? LED_ON : LED_OFF)
-    ledGlow.visible = on
+    ledGlow.intensity = on ? 0.6 : 0
   }
   // Runs every frame: moves the button and steps through static → room.
   function updatePower(dt: number) {
@@ -265,7 +295,8 @@ async function start() {
     const u = screenMaterial.uniforms
     if (power === 'static') {
       u.uStatic.value = 1
-      if (powerT >= STATIC_SECONDS) { power = 'revealing'; powerT = 0 }
+      // (room still building? then the static just goes on a bit longer)
+      if (powerT >= STATIC_SECONDS && roomReady) { power = 'revealing'; powerT = 0 }
     } else if (power === 'revealing') {
       const k = Math.min(1, powerT / REVEAL_SECONDS)
       u.uReveal.value = k
@@ -416,7 +447,7 @@ async function start() {
   // ── Every frame ─────────────────────────────────────────────
   const clock = new THREE.Clock()
   let lastClockKey = '' // only redraw the clock face when it actually changes
-  renderer.setAnimationLoop(() => {
+  function drawFrame() {
     const dt = clock.getDelta()
     const time = clock.elapsedTime
 
@@ -438,10 +469,16 @@ async function start() {
     }
     controls.update()
 
-    room.screenMaterial.uniforms.uTime.value = time
     screenMaterial.uniforms.uTime.value = time
-    room.tick(time, reducedMotion, camera)
     updatePower(dt)
+    if (roomReady) animateRoom(time)
+    tickSpace(time, dt, camera, reducedMotion) // the sky follows the camera and drifts
+    renderer.render(scene, camera)
+  }
+
+  function animateRoom(time: number) {
+    room.screenMaterial.uniforms.uTime.value = time
+    room.tick(time, reducedMotion, camera)
     // The cart clock: the visitor's real time, colon blinking once a second.
     const now = new Date()
     const colonOn = reducedMotion || now.getMilliseconds() < 500
@@ -459,12 +496,29 @@ async function start() {
       // Fairy lights: a slow, gentle breathing.
       if (fairyOn) room.fairyLights.forEach((light, i) => (light.intensity = 2.2 + Math.sin(time * 1.3 + i) * 0.3))
     }
+  }
 
-    tickSpace(time, dt, camera, reducedMotion) // the sky follows the camera and drifts
-    renderer.render(scene, camera)
-  })
+  // ── Go! First space and the TV… ─────────────────────────────
+  await prepareShaders(renderer, scene, camera)
+  tv.visible = false
+  renderer.setAnimationLoop(drawFrame)
+  await revealGradually(tv, 6)
+  document.body.classList.add('ready') // the picture fades in
 
-  document.body.classList.add('ready')
+  // ── …then the room, hidden behind the switched-off screen ───
+  room = await runInSteps(buildRoom())
+  // Prepare its shaders with the real lights in place, then put the stand-ins
+  // back until that's done. (All before the next frame, so you never see it.)
+  scene.add(room.root)
+  scene.remove(...standInLights)
+  const preparing = prepareShaders(renderer, scene, camera)
+  scene.remove(room.root)
+  scene.add(...standInLights)
+  await preparing
+  scene.remove(...standInLights)
+  scene.add(room.root)
+  await revealGradually(room.root)
+  roomReady = true
 }
 
 start()

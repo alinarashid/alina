@@ -117,7 +117,9 @@ export type Room = {
   views: Record<string, { position: THREE.Vector3; target: THREE.Vector3 }>
 }
 
-export function buildRoom(): Room {
+// Builds the room in steps: every `yield` is a tiny pause where the browser can
+// draw a frame, so the rocket's landing stays smooth (see smooth.ts).
+export function* buildRoom(): Generator<void, Room, void> {
   const root = new THREE.Group()
   const clickables: THREE.Group[] = []
   const add = (group: THREE.Group) => { clickables.push(group); root.add(group); return group }
@@ -129,12 +131,14 @@ export function buildRoom(): Room {
   carpet.receiveShadow = true
   root.add(carpet)
 
+  yield
   // The rug: Pakistani-style, under the chair, in front of the desk
   const rug = buildRug(2.6, 1.8)
   rug.position.set(2.75, 0, BACK_Z + 1.75)
   rug.rotation.y = 0.03
   root.add(rug)
 
+  yield
   const backWall = box(ROOM.width, ROOM.height, 0.1, COLORS.wall)
   backWall.position.set(ROOM_CENTER_X, ROOM.height / 2, BACK_Z - 0.05)
   root.add(backWall)
@@ -163,6 +167,7 @@ export function buildRoom(): Room {
   baseRight.position.set(RIGHT_X - 0.015, 0.05, 0)
   root.add(baseRight)
 
+  yield
   // ── Window with white blinds, on the right wall ─────────────
   const win = { z: BACK_Z + 1.05, y: 1.98, width: 1.4, height: 1.8 } // starts just past the corner, sill at desk height // width runs along the wall
   const night = glow(new THREE.PlaneGeometry(win.width, win.height), '#ffffff')
@@ -252,6 +257,7 @@ export function buildRoom(): Room {
   moon.position.set(RIGHT_X - 0.4, win.y, win.z)
   root.add(moon)
 
+  yield
   // ── Fairy lights (clickable): looped all the way around the ceiling in
   // soft swags (left wall → back wall → window wall), like a cute border.
   const fairy = clickable('lights')
@@ -310,6 +316,7 @@ export function buildRoom(): Room {
     return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45 })
   }
 
+  yield
   // ── Cork board (clickable): my "builder" board, with photos from demos,
   // hackathons and presentations pinned up, plus a couple of notes ──
   const corkBoard = clickable('board')
@@ -367,6 +374,7 @@ export function buildRoom(): Room {
     pin.position.set(x - Math.sin(tilt) * h * 0.42, y + Math.cos(tilt) * h * 0.42, BACK_Z + 0.052)
     corkBoard.add(pin)
   })
+  yield
   // ── Scrapbook notes with little positive messages (all drawn in code) ──
   // Each note is one see-through canvas: torn or ruled paper plus its clip,
   // pin, stars, tape or gingham, drawn together so they sit flat on the cork.
@@ -522,6 +530,7 @@ export function buildRoom(): Room {
   })
   add(corkBoard)
 
+  yield
   // ── Photo wall (clickable): real photos printed as instax-style polaroids
   // — travel, my cat, food, and two of my projects on screen. The photos
   // themselves have an instax film look baked in (soft, faded, a little grain).
@@ -566,6 +575,7 @@ export function buildRoom(): Room {
   }
   add(polaroids)
 
+  yield
   // ── Wall decor: framed prints and a real-month calendar (our own drawings) ──
   // A canvas picture behind glass in a thin frame, hung on a wall.
   function framedPrint(w: number, h: number, frameColor: string, draw: (ctx: CanvasRenderingContext2D, cw: number, ch: number) => void) {
@@ -699,6 +709,7 @@ export function buildRoom(): Room {
   calendar.rotation.z = 0.02
   add(calendar)
 
+  yield
   // ── The desk: white, glossy, with solid side panels ────────
   const deskWidth = DESK.right - DESK.left
   const deskX = (DESK.left + DESK.right) / 2
@@ -724,6 +735,7 @@ export function buildRoom(): Room {
   mat.position.set(3.2, onDesk + 0.003, deskZ + 0.12)
   root.add(mat)
 
+  yield
   // ── Soft dark-brown tech: curved monitor, compact keyboard, laptop ──
   const TECH = '#3b302b'        // warm dark brown body
   const KEY_LIGHT = '#d9cfc4'   // beige keys
@@ -927,6 +939,7 @@ export function buildRoom(): Room {
   mouse.rotation.y = -0.12
   root.add(mouse)
 
+  yield
   // ── Laptop (clickable): open, showing a terminal ────────────
   const laptop = clickable('laptop')
   const base = soft(0.46, 0.013, 0.32, 0.006, TECH, { roughness: 0.5 })
@@ -973,6 +986,7 @@ export function buildRoom(): Room {
   laptop.rotation.y = 0.2
   add(laptop)
 
+  yield
   // ── Mushroom lamp (clickable): switches on and off ──────────
   const lamp = clickable('lamp')
   const lampBase = cylinder(0.07, 0.08, 0.16, COLORS.sage, 24, { roughness: 0.5 })
@@ -1007,6 +1021,7 @@ export function buildRoom(): Room {
   coaster.position.set(2.45, onDesk + 0.005, deskZ + 0.22)
   root.add(coaster)
 
+  yield
   // ── Tea (clickable): a soft cream mug of chai on the flower coaster, steaming ──
   const tea = clickable('tea')
   const mug = lathe([[0, 0], [0.05, 0], [0.057, 0.01], [0.058, 0.1], [0.054, 0.108], [0.047, 0.106], [0.046, 0.095], [0.045, 0.012], [0, 0.012]], '#f1ddb8', { side: THREE.DoubleSide })
@@ -1066,6 +1081,7 @@ export function buildRoom(): Room {
   tea.rotation.y = 0.6
   add(tea)
 
+  yield
   // ── Pink desk lamp (clickable): a second, bendy lamp, switches on and off ──
   const deskLamp = clickable('desklamp')
   const LAMP_PINK = '#f2a3a8'
@@ -1153,6 +1169,7 @@ export function buildRoom(): Room {
   holder.position.set(2.78, onDesk, BACK_Z + 0.12)
   root.add(holder)
 
+  yield
   // ── Books (clickable): standing in a neat row against the wall, spines out,
   // held up by a bookend. (Spine labels come later: see `spines`.)
   const books = new THREE.Group() // not clickable yet: it gets a card once the book titles are in (was clickable('books'))
@@ -1180,6 +1197,7 @@ export function buildRoom(): Room {
   add(books)
   const stackY = onDesk // the candle now sits right on the desk
 
+  yield
   // ── Candle (clickable): in a glass jar on the book stack, flickering ──
   const candle = clickable('candle')
   const jar = new THREE.Mesh(
@@ -1204,6 +1222,7 @@ export function buildRoom(): Room {
   candle.position.set(2.02, stackY, deskZ + 0.2)
   add(candle)
 
+  yield
   // ── Sage rolling cart (clickable), left of the desk: three deep, soft trays
   // on round tube frames, with a handle at each end and little castors.
   const cart = clickable('cart')
@@ -1452,6 +1471,7 @@ export function buildRoom(): Room {
   cart.position.set(1.3, 0, BACK_Z + 0.35)
   add(cart)
 
+  yield
   // ── Armchair (clickable): soft blue, with a cream blanket over the arm ──
   const armchair = clickable('armchair')
   const BLUE = '#5f8cc0'
@@ -1492,6 +1512,7 @@ export function buildRoom(): Room {
   armchair.rotation.y = 0.55 // turned a little toward the desk
   add(armchair)
 
+  yield
   // ── Office chair: soft and rounded, backrest reclined a little ──
   const chair = new THREE.Group()
   const CHAIR = '#2b2a30'
@@ -1534,6 +1555,7 @@ export function buildRoom(): Room {
   chair.rotation.y = -0.4
   root.add(chair)
 
+  yield
   // ── A big indoor plant in the back corner, next to the cart ──
   const floorPlant = new THREE.Group()
   const bigPot = lathe([[0, 0], [0.12, 0], [0.135, 0.02], [0.15, 0.25], [0.155, 0.27], [0.14, 0.275], [0.135, 0.255], [0, 0.255]], '#e9ddd0', { roughness: 0.55 })
@@ -1608,6 +1630,7 @@ export function buildRoom(): Room {
   floorPlant.position.set(0.55, 0, BACK_Z + 0.33)
   root.add(floorPlant)
 
+  yield
   // ── Camera spots for each item (position, and what to look at) ──
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
   const views: Room['views'] = {

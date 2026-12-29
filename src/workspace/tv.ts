@@ -132,7 +132,7 @@ export function buildTV(room: Size) {
     tv.add(led)
   }
   const ledGlow = new THREE.PointLight('#8dffa8', 0.6, 1.5, 2)
-  ledGlow.visible = false
+  ledGlow.intensity = 0 // off. (Not .visible = false: adding a light later makes everything recompile, a visible hiccup)
   ledGlow.position.set(-1.7, -1.12, face + 0.3)
   tv.add(ledGlow)
 
