@@ -139,20 +139,23 @@ export function* buildRoom(): Generator<void, Room, void> {
   root.add(rug)
 
   yield
-  const backWall = box(ROOM.width, ROOM.height, 0.1, COLORS.wall)
+  // The walls touch the inside of the TV exactly. This tells the graphics card to
+  // draw the wall on top, or the two flicker through each other as tan squares.
+  const onTop = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }
+  const backWall = box(ROOM.width, ROOM.height, 0.1, COLORS.wall, onTop)
   backWall.position.set(ROOM_CENTER_X, ROOM.height / 2, BACK_Z - 0.05)
   root.add(backWall)
 
-  const rightWall = box(0.1, ROOM.height, ROOM.depth, COLORS.wallSide)
+  const rightWall = box(0.1, ROOM.height, ROOM.depth, COLORS.wallSide, onTop)
   rightWall.position.set(RIGHT_X + 0.05, ROOM.height / 2, 0)
   root.add(rightWall)
 
   // The left wall closes the room (it's the inside of the TV's left side).
-  const leftWall = box(0.1, ROOM.height, ROOM.depth, COLORS.wallSide)
+  const leftWall = box(0.1, ROOM.height, ROOM.depth, COLORS.wallSide, onTop)
   leftWall.position.set(LEFT_X - 0.05, ROOM.height / 2, 0)
   root.add(leftWall)
 
-  const ceiling = box(ROOM.width, 0.1, ROOM.depth, COLORS.ceiling)
+  const ceiling = box(ROOM.width, 0.1, ROOM.depth, COLORS.ceiling, onTop)
   ceiling.position.set(ROOM_CENTER_X, ROOM.height + 0.05, 0)
   root.add(ceiling)
   const vent = box(0.5, 0.02, 0.35, '#e8e6ea')

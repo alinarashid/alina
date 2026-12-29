@@ -94,10 +94,13 @@
     <!-- The 3D room is drawn on this canvas (src/workspace/main.ts) -->
     <canvas id="room" aria-label="A 3D room: Alina's workspace. Click objects to learn more about her."></canvas>
 
-    <!-- The welcome screen: types itself out like a Linux terminal (src/workspace/intro.ts) -->
+    <!-- The welcome text, on the left next to the TV: types itself out like a Linux
+         terminal (src/workspace/intro.ts). Clicking anywhere on the page starts. -->
     <div id="intro" role="dialog" aria-label="Welcome to my work space">
-      <pre class="intro__screen" aria-live="polite"></pre>
-      <button class="intro__go" hidden>[ press enter or click anywhere to start ]</button>
+      <div class="intro__panel">
+        <pre class="intro__screen" aria-live="polite"></pre>
+        <button class="intro__go" hidden>[ press enter or click anywhere to start ]</button>
+      </div>
     </div>
 
     <a class="home" href="/">ALINA</a>

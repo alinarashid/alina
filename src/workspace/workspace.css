@@ -120,33 +120,45 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0a1a; col
 .card__photo { display: block; width: 100%; max-height: 42vh; object-fit: cover; margin: 0 0 16px; padding: 10px 10px 34px; background: #f7f5f1; box-shadow: 0 6px 18px rgba(0,0,0,0.25); transform: rotate(-1.5deg); }
 .card__photo[hidden] { display: none; }
 
-/* ── The welcome screen (intro.ts) ── */
+/* ── The welcome text (intro.ts): a panel on the left, the TV stays in full view ── */
 #intro {
-  position: fixed; inset: 0; z-index: 20;
-  display: grid; place-items: center;
-  background: rgba(8, 7, 20, 0.72);           /* space still glows faintly behind it */
-  backdrop-filter: blur(3px);
+  position: fixed; inset: 0; z-index: 20;     /* covers the page only to catch the click, it's see-through */
+  display: flex; align-items: center;
+  padding: var(--edge);
   cursor: pointer;
   transition: opacity 0.6s ease;
 }
+.intro__panel {
+  padding: 18px 20px;
+  background: rgba(8, 7, 20, 0.6);            /* just enough to read the text over the stars */
+}
 #intro.intro--gone { opacity: 0; pointer-events: none; }
 .intro__screen {
-  margin: 0; min-width: min(560px, 86vw); min-height: 14em;
-  font: 400 clamp(1.15rem, 2.4vw, 1.6rem)/1.35 var(--font-terminal);
+  margin: 0; min-width: 43ch; min-height: 10.8em; /* the size of the finished text, so the panel doesn't grow while it types */
+  font: 400 clamp(1.05rem, 1.45vw, 1.4rem)/1.35 var(--font-terminal);
   color: #e9e4f5; white-space: pre-wrap;
 }
+.intro__go[hidden] { display: block; visibility: hidden; } /* keeps its space until it shows */
 .intro__screen .prompt { color: #c6f36b; }  /* alina@space:~$ */
 .intro__screen .accent { color: #f6a7c8; }  /* the welcome line */
 .intro__screen .dim { color: #a79fc0; }
 .intro__screen .cursor { display: inline-block; width: 0.55em; height: 1em; background: #c6f36b; vertical-align: -0.12em; animation: intro-blink 1s steps(1) infinite; }
 @keyframes intro-blink { 50% { opacity: 0; } }
 .intro__go {
-  position: fixed; bottom: 12vh; left: 50%; transform: translateX(-50%);
-  background: none; border: 0; color: #c6f36b; cursor: pointer;
-  font: 400 1.3rem var(--font-terminal);
+  margin: 14px 0 0; padding: 0;
+  background: none; border: 0; color: #c6f36b; cursor: pointer; text-align: left;
+  font: 400 clamp(1.05rem, 1.45vw, 1.4rem) var(--font-terminal);
   animation: intro-blink 1.2s steps(1) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .intro__screen .cursor, .intro__go { animation: none; }
   #intro { transition: none; }
+}
+/* The red-button hint at the bottom waits until the welcome text is gone */
+#intro:not(.intro--gone) ~ .hint { opacity: 0; }
+/* Tall, narrow screens: the TV is in the middle, so the text goes below it */
+@media (max-width: 760px) {
+  #intro { align-items: flex-end; }
+  .intro__panel { width: 100%; padding: 14px 16px; }
+  .intro__screen { min-width: 0; }
 }

@@ -70,7 +70,11 @@ async function loadFonts() {
 //   4. pressing the red button shows static until the room is ready
 async function start() {
   // The welcome screen types itself out right away, while the rest loads behind it
-  runIntro(() => document.querySelector<HTMLCanvasElement>('#room')?.focus())
+  let introOpen = true
+  runIntro(() => {
+    introOpen = false // the TV glides back to the middle (see shiftTV)
+    document.querySelector<HTMLCanvasElement>('#room')?.focus()
+  })
   // Page is styled and the welcome screen is up: if you came by rocket,
   // the stars can slow down and land now (see the script in workspace.html)
   window.dispatchEvent(new Event('workspace-ready'))
@@ -444,6 +448,20 @@ async function start() {
     renderer.setSize(window.innerWidth, window.innerHeight)
   })
 
+  // ── Room for the welcome text ───────────────────────────────
+  // While it's open (on wide screens), the picture sits a little to the right,
+  // so the text on the left doesn't cover the TV. Then it glides to the middle.
+  const introShift = () => (introOpen && window.innerWidth > 760 ? 0.1 : 0) // part of the screen's width
+  let shift = introShift()
+  function shiftTV(dt: number) {
+    const goal = introShift()
+    if (shift === goal && goal === 0) return // nothing to do any more
+    shift = reducedMotion || Math.abs(goal - shift) < 0.0005 ? goal : shift + (goal - shift) * Math.min(1, dt * 4)
+    const w = window.innerWidth, h = window.innerHeight
+    if (shift) camera.setViewOffset(w, h, -shift * w, 0, w, h)
+    else camera.clearViewOffset()
+  }
+
   // ── Every frame ─────────────────────────────────────────────
   const clock = new THREE.Clock()
   let lastClockKey = '' // only redraw the clock face when it actually changes
@@ -469,6 +487,7 @@ async function start() {
     }
     controls.update()
 
+    shiftTV(dt)
     screenMaterial.uniforms.uTime.value = time
     updatePower(dt)
     if (roomReady) animateRoom(time)
