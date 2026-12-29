@@ -11,9 +11,23 @@
 
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { headVertex, headFragment } from './shaders'
 
 const MODEL_URL = '/models/head.glb'
+
+// The model file is compressed (16 MB → 2.5 MB): points and normals are stored
+// as small whole numbers. Turn them back into plain decimals, so we can move
+// and scale them below.
+function unpack(packed: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+  const values = new Float32Array(packed.count * 3)
+  for (let i = 0; i < packed.count; i++) {
+    values[i * 3] = packed.getX(i)
+    values[i * 3 + 1] = packed.getY(i)
+    values[i * 3 + 2] = packed.getZ(i)
+  }
+  return new THREE.BufferAttribute(values, 3)
+}
 
 // Size and place: centered on screen, where your name was.
 const SCALE = 1.868
@@ -54,8 +68,8 @@ export function createHead(
   let yaw = 0
   let pitch = 0
 
-  // Load the model in the background (it's big). The loader screen waits for it.
-  new GLTFLoader().load(MODEL_URL, (gltf) => {
+  // Load the model in the background. The loader screen waits for it.
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(MODEL_URL, (gltf) => {
     let geometry: THREE.BufferGeometry | null = null
     gltf.scene.traverse((child) => {
       if (!geometry && (child as THREE.Mesh).isMesh) geometry = (child as THREE.Mesh).geometry
@@ -64,6 +78,8 @@ export function createHead(
 
     // Center the model and make it exactly 1 unit tall, so SCALE is predictable.
     const geo = (geometry as THREE.BufferGeometry).clone()
+    geo.setAttribute('position', unpack(geo.attributes.position))
+    if (geo.attributes.normal) geo.setAttribute('normal', unpack(geo.attributes.normal))
     geo.computeBoundingBox()
     const size = geo.boundingBox!.getSize(new THREE.Vector3())
     const center = geo.boundingBox!.getCenter(new THREE.Vector3())

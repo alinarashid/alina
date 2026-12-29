@@ -36,8 +36,8 @@ Tick things off as you go: `- [ ]` → `- [x]`.
 - [x] `npm run build` finishes with no errors
 
 ### Speed (big files)
-- [ ] **3D head is 16 MB**: shrink to under 3 MB (Claude can compress it) or swap in the designer's new head
-- [ ] **Travel Log is 37 MB**: compress its photos + audio (Claude can do this)
+- [x] **3D head:** compressed from 16 MB to 2.5 MB (same shape, nothing removed)
+- [x] **Travel Log:** photos + audio compressed, 37 MB to about 16 MB (rebuilding it from ~/react-travel-log brings the big files back)
 
 ### Content
 - [ ] **Résumé:** drop the PDF in `public/` and set `RESUME` in `src/content/contact.ts` (right now the Résumé link is empty)
