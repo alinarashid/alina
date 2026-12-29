@@ -307,5 +307,5 @@ export function buildTV(room: Size) {
   screen.renderOrder = 10 // drawn after the room so it sits on top
   tv.add(screen)
 
-  return { tv, bottom, front, powerButton, screenMaterial, ledMaterial, ledGlow }
+  return { tv, powerButton, screenMaterial, ledMaterial, ledGlow }
 }

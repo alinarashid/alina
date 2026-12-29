@@ -133,11 +133,10 @@ async function start() {
 
   // ── The TV the room lives in, floating in space ─────────────
   await nextFrame() // a breather, so the landing stars keep moving
-  const { tv, bottom, powerButton, screenMaterial, ledMaterial, ledGlow } = buildTV(ROOM)
+  const { tv, powerButton, screenMaterial, ledMaterial, ledGlow } = buildTV(ROOM)
   await nextFrame()
   tv.position.x = ROOM_CENTER_X // the screen lines up with the room's open front
   scene.add(tv)
-  void bottom // (the TV used to sit on a surface at this height; now it floats)
   // A soft light from the front-left for the outside of the TV
   const keyLight = new THREE.DirectionalLight('#ffe6f3', 0.55)
   keyLight.position.set(-8, 10, 14)
@@ -208,12 +207,12 @@ async function start() {
     const item = items[key]
     if (!item) return
     openKey = key
-    cardTitle.textContent = item.title
-    cardText.textContent = item.text
+    cardTitle.textContent = item.title ?? ''
+    cardText.textContent = item.text ?? ''
     cardPhoto.hidden = !item.photo
     if (item.photo) {
       cardPhoto.src = import.meta.env.BASE_URL + 'workspace/photos/' + item.photo + '.jpg'
-      cardPhoto.alt = item.title
+      cardPhoto.alt = item.title ?? ''
     }
     cardLink.hidden = !item.link
     if (item.link) {

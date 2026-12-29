@@ -5,15 +5,12 @@
 // Edit freely: title = the card's heading, text = the little story,
 // link = an optional button on the card. The keys (laptop, lamp, ...)
 // match the objects built in room.ts.
-//
-// To bring back the books card later: add a `books` entry here and change
-// `new THREE.Group()` back to `clickable('books')` in room.ts.
 // ─────────────────────────────────────────────────────────────
 
 export type Item = {
-  title: string
-  text: string
-  hint: string // the little label shown on hover
+  hint: string   // the little label shown on hover
+  title?: string // leave title and text out if clicking doesn't open a card
+  text?: string  // (like the monitor and the record player)
   link?: { label: string; href: string }
   photo?: string // a photo shown big on the card (file in public/workspace/photos/)
 }
@@ -23,12 +20,10 @@ export const items: Record<string, Item> = {
     hint: 'the laptop',
     title: 'Currently building',
     text: 'Whatever is open on this screen is what I’m making right now. Usually something you can play with.',
-    link: { label: 'See the workbench', href: '/#work' },
+    link: { label: 'See my work', href: '/#work' },
   },
   monitor: {
     hint: 'back to the website ↩',
-    title: 'The website',
-    text: 'Click the screen to go back to the homepage.',
   },
   lamp: {
     hint: 'the mushroom lamp',
@@ -49,7 +44,7 @@ export const items: Record<string, Item> = {
   board: {
     hint: 'my builder board',
     title: 'Builder board',
-    text: 'Demo days, hackathons and events, plus the little notes I leave for myself. More stories from these coming soon.',
+    text: 'Demo days, hackathons and events, plus the little notes I leave for myself.',
   },
   blinds: {
     hint: 'the blinds',
@@ -63,8 +58,6 @@ export const items: Record<string, Item> = {
   },
   record: {
     hint: 'play some music ♪',
-    title: 'Record player',
-    text: 'What I put on in the background to get into focus.',
   },
   tea: {
     hint: 'my chai',

@@ -1173,9 +1173,9 @@ export function* buildRoom(): Generator<void, Room, void> {
   root.add(holder)
 
   yield
-  // ── Books (clickable): standing in a neat row against the wall, spines out,
-  // held up by a bookend. (Spine labels come later: see `spines`.)
-  const books = new THREE.Group() // not clickable yet: it gets a card once the book titles are in (was clickable('books'))
+  // ── Books: standing in a neat row against the wall, spines out,
+  // held up by a bookend.
+  const books = new THREE.Group()
   const spines: { color: string; thickness: number; height: number }[] = [
     { color: '#7aa7ff', thickness: 0.045, height: 0.25 },
     { color: '#e88aa6', thickness: 0.06, height: 0.23 },
@@ -1641,7 +1641,6 @@ export function* buildRoom(): Generator<void, Room, void> {
     monitor: { position: v(3.4, 1.6, deskZ + 1.5), target: v(3.62, 1.45, BACK_Z) },
     lamp: { position: v(3.5, 1.55, deskZ + 1.1), target: v(4.2, 1.2, BACK_Z + 0.5) },
     candle: { position: v(1.85, 1.4, deskZ + 0.95), target: v(2.02, 1.05, deskZ + 0.15) },
-    books: { position: v(2.25, 1.4, deskZ + 0.95), target: v(2.25, 1.08, BACK_Z + 0.1) },
     polaroids: { position: v(2.26, 2.3, BACK_Z + 1.25), target: v(2.26, 2.3, BACK_Z) },
     board: { position: v(1.0, 2.2, BACK_Z + 1.7), target: v(1.0, 2.2, BACK_Z) },
     ...photoViews,
