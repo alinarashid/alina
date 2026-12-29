@@ -198,3 +198,7 @@ export const projects: Project[] = [
     status: 'Up next · Dec 28–Jan 3',
   },
 ]
+
+// Finished work hangs in frames; the workbench gets its own list at the end.
+export const framedProjects = projects.filter((project) => project.category !== 'workbench')
+export const workbench = projects.filter((project) => project.category === 'workbench')

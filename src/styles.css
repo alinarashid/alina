@@ -46,6 +46,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* While loading, nothing scrolls (src/components/scrollLock.ts turns this on) */
+html.scroll-locked,
+html.scroll-locked body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
 /* ── Cursor: the liquify lens ─────────────────────────────── */
 
 /* While the lens is on, it IS the cursor, so hide the normal arrow everywhere

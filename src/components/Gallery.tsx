@@ -21,15 +21,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ContactLinks } from './ContactLinks'
 import { WarpButton } from './WarpButton'
 import { TypedWelcome } from './TypedWelcome'
-import { categories, githubProfile, projects } from '../content/projects'
+import { categories, framedProjects, githubProfile, workbench } from '../content/projects'
+import { markGalleryItem } from '../paint/ready'
 
 export function Gallery() {
   const sectionRef = useRef<HTMLElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(categories[0].id)
-  // Finished work hangs in frames; the workbench gets its own list at the end.
-  const framedProjects = projects.filter((project) => project.category !== 'workbench')
-  const workbench = projects.filter((project) => project.category === 'workbench')
   const [arrived, setArrived] = useState(false) // true once you've reached the gallery
 
   useEffect(() => {
@@ -101,6 +99,20 @@ export function Gallery() {
       window.removeEventListener('resize', measure)
       phone.removeEventListener('change', measure)
     }
+  }, [])
+
+  // A live project can grab the keyboard as it loads (Lunna's chat box does).
+  // Take it straight back, so space and the arrow keys keep moving THIS page.
+  useEffect(() => {
+    const takeFocusBack = () => {
+      // a moment later, because the browser fires "blur" before it updates activeElement
+      setTimeout(() => {
+        const focused = document.activeElement
+        if (focused?.classList.contains('piece__live')) (focused as HTMLElement).blur()
+      })
+    }
+    window.addEventListener('blur', takeFocusBack) // "blur" = the focus went into a frame
+    return () => window.removeEventListener('blur', takeFocusBack)
   }, [])
 
   // Walk to the first piece of a category (centered on screen).
@@ -312,11 +324,11 @@ function LivePreview({ src, title, width }: { src: string; title: string; width?
         className="piece__live"
         src={src}
         title={`${title}, running live`}
-        loading="lazy"
+        loading="eager" // load right away: the loader waits for every frame
+        onLoad={() => markGalleryItem(src)}
         tabIndex={-1}
         aria-hidden="true"
-        // inert = the page inside can't take the keyboard focus (Lunna puts the
-        // cursor in its chat box on load, which would drag our page around).
+        // inert = you can't click or tab into the page inside by accident
         {...{ inert: '' }}
         style={sizing}
       />
@@ -345,7 +357,8 @@ function Slideshow({ slides, title }: { slides: string[]; title: string }) {
           key={src}
           src={src}
           alt={i === 0 ? title : ''}
-          loading={i === 0 ? 'eager' : 'lazy'} // the first picture shows right away
+          onLoad={() => markGalleryItem(src)}
+          onError={() => markGalleryItem(src)} // a missing picture shouldn't hold up the loader
           className={i === shown ? 'is-shown' : ''}
         />
       ))}

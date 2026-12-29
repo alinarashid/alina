@@ -13,8 +13,11 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const finishLoading = useCallback(() => setLoading(false), [])
 
-  // Swipe left anywhere (trackpad or phone) → rocket ride to the workspace
-  useEffect(() => enableSwipeToWarp('/workspace.html'), [])
+  // Swipe left anywhere (trackpad or phone) → rocket ride to the workspace.
+  // Off until loading is done, so nobody takes off from the loader.
+  useEffect(() => {
+    if (!loading) return enableSwipeToWarp('/workspace.html')
+  }, [loading])
   // …and fetch the little rocket model in the background, so it's ready by then
   useEffect(() => getRocketReady(), [])
 
@@ -22,7 +25,8 @@ export default function App() {
     <>
       <LiquifyLens />
       {loading && <Loader onFinished={finishLoading} />}
-      <main>
+      {/* inert while loading: the Tab key can't reach (and scroll to) anything yet */}
+      <main {...(loading ? { inert: '' } : {})}>
         <PaintHero />
 
         {/* Where the dive lands: the walk-through gallery inside the brain. */}

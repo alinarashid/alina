@@ -2,14 +2,16 @@
 // Loader.tsx
 // A quick, small 1 → 100 count in the middle of a chalky screen.
 //
-// The count climbs with time, but can't pass 90 until your
-// handwriting and fonts have actually loaded. Then it hits 100,
-// pauses a beat, and the screen slides up to reveal the liquid.
+// The count climbs with time, but only reaches 100 once everything has
+// really loaded: fonts, the hero, and the whole gallery (every picture
+// and every live project). Until then the page can't be scrolled.
+// Then it pauses a beat, and the screen slides up to reveal the liquid.
 // ─────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from 'react'
 import { isChalk } from '../paint/palette'
-import { heroReady, readyFraction } from '../paint/ready'
+import { galleryReady, heroReady, readyFraction } from '../paint/ready'
+import { lockScrolling } from './scrollLock'
 
 const MIN_DURATION = 1200 // ms: quick, but long enough to see the count
 const HOLD_AT_100 = 250   // ms: a tiny pause at 100 before the reveal
@@ -39,11 +41,13 @@ function fontForPosition(position: number) {
 // Never wait longer than this, even if something is slow or broken.
 const MAX_WAIT = 20000 // ms
 
-// Everything the hero needs before it looks right: fonts, plus the hero's
-// own checklist (liquid drawing, name ready, head model loaded + warmed up).
+// Everything the site needs before it looks right: fonts, the hero (liquid
+// drawing, name ready, head model loaded + warmed up) and the gallery.
+// Whichever comes first wins: all of it is ready, or the time is up.
 function loadAssets() {
+  const everything = Promise.all([document.fonts.ready, heroReady, galleryReady])
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, MAX_WAIT))
-  return Promise.all([document.fonts.ready, Promise.race([heroReady, timeout])])
+  return Promise.race([everything, timeout])
 }
 
 export function Loader({ onFinished }: { onFinished: () => void }) {
@@ -60,14 +64,14 @@ export function Loader({ onFinished }: { onFinished: () => void }) {
       assetsReady = true
     })
 
-    document.body.style.overflow = 'hidden' // no scrolling while loading
+    const unlockScrolling = lockScrolling() // no scrolling while loading
 
     function tick() {
       const timeProgress = Math.min((performance.now() - start) / MIN_DURATION, 1)
 
       // How far the count may go:
       //   • up to 60 by time alone
-      //   • up to 96 as the hero's parts get ready (liquid, name, head)
+      //   • up to 96 as things get ready (liquid, name, head, each project)
       //   • 100 only when everything is truly ready
       const ceiling = assetsReady ? 100 : 60 + Math.round(readyFraction() * 36)
       const target = Math.max(1, Math.min(ceiling, Math.round(timeProgress * 100)))
@@ -80,7 +84,7 @@ export function Loader({ onFinished }: { onFinished: () => void }) {
       if (shown === 100 && timeProgress === 1) {
         setTimeout(() => setLeaving(true), HOLD_AT_100)
         setTimeout(() => {
-          document.body.style.overflow = ''
+          unlockScrolling()
           onFinished()
         }, HOLD_AT_100 + CURTAIN_TIME)
         return
@@ -91,7 +95,7 @@ export function Loader({ onFinished }: { onFinished: () => void }) {
 
     return () => {
       cancelAnimationFrame(frameId)
-      document.body.style.overflow = ''
+      unlockScrolling()
     }
   }, [onFinished])
 

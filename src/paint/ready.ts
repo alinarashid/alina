@@ -1,9 +1,12 @@
 // ─────────────────────────────────────────────────────────────
 // ready.ts
-// A tiny "is everything ready?" checklist shared by the hero and
-// the loader. The loader won't lift until every part is ticked off,
-// so the first thing you see is already alive, not a frozen frame.
+// A tiny "is everything ready?" checklist shared by the hero, the
+// gallery and the loader. The loader won't lift until every part is
+// ticked off, so the first thing you see is already alive, not a
+// frozen frame, and nothing is still popping in while you scroll.
 // ─────────────────────────────────────────────────────────────
+
+import { framedProjects } from '../content/projects'
 
 const parts = ['liquid', 'name', 'head'] as const
 type Part = (typeof parts)[number]
@@ -18,9 +21,23 @@ export function markReady(part: Part) {
   if (done.size === parts.length) resolveAll()
 }
 
-// 0..1: how much of the checklist is done (the loader uses this).
+// ── The gallery's part: every picture and every live project frame ──
+const waitingFor = new Set(framedProjects.flatMap((project) => (project.preview ? [project.preview] : project.slides ?? [])))
+const galleryTotal = waitingFor.size
+let resolveGallery: () => void
+export const galleryReady = new Promise<void>((resolve) => (resolveGallery = resolve))
+if (galleryTotal === 0) resolveGallery!() // nothing to wait for
+
+// Gallery.tsx calls this when a picture or frame has loaded (or failed:
+// one broken picture shouldn't keep everybody waiting).
+export function markGalleryItem(src: string) {
+  waitingFor.delete(src)
+  if (waitingFor.size === 0) resolveGallery()
+}
+
+// 0..1: how much of everything is done (the loader uses this).
 export function readyFraction() {
-  return done.size / parts.length
+  return (done.size + galleryTotal - waitingFor.size) / (parts.length + galleryTotal)
 }
 
 // ── A second signal: "the head has finished forming" ──────────
